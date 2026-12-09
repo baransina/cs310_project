@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../models/friend.dart';
-import '../../models/study_event.dart' show myCourses;
+import '../../utils/event_helpers.dart' show myCourses;
 import '../../theme.dart';
 import '../../widgets/common_widgets.dart';
 

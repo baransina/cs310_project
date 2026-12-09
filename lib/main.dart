@@ -5,9 +5,11 @@ import 'package:provider/provider.dart';
 
 import 'firebase_options.dart';
 import 'providers/deadline_provider.dart';
+import 'providers/event_provider.dart';
 import 'providers/settings_provider.dart';
 import 'providers/task_provider.dart';
 import 'screens/login_screen.dart';
+import 'services/event_service.dart';
 import 'services/task_filter_service.dart';
 import 'services/task_service.dart';
 import 'theme.dart';
@@ -35,6 +37,12 @@ class MyApp extends StatelessWidget {
             preferences: TaskFilterService(),
             userIdChanges:
                 FirebaseAuth.instance.authStateChanges().map((u) => u?.uid),
+          ),
+        ),
+        ChangeNotifierProvider(
+          create: (_) => EventProvider(
+            service: EventService(),
+            authChanges: FirebaseAuth.instance.authStateChanges(),
           ),
         ),
       ],
