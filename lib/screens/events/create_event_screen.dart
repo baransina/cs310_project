@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
-import '../../models/study_event.dart';
+import '../../models/event_model.dart';
+import '../../providers/event_provider.dart';
 import '../../theme.dart';
+import '../../utils/event_helpers.dart';
 
 class CreateEventScreen extends StatefulWidget {
   const CreateEventScreen({super.key});
@@ -25,6 +28,7 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
   int _maxParticipants = 6;
   EventVisibility _visibility = EventVisibility.course;
   String? _timeError;
+  bool _saving = false;
 
   @override
   void initState() {
@@ -64,28 +68,34 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
     });
   }
 
-  void _submit() {
+  Future<void> _submit() async {
+    if (_saving) return;
     final formOk = _formKey.currentState!.validate();
     final timeOk = _start.isAfter(DateTime.now());
     setState(() => _timeError = timeOk ? null : 'Pick a time in the future');
     if (!formOk || !timeOk) return;
 
+    setState(() => _saving = true);
     final title = _titleController.text.trim();
-    final event = StudyEvent(
-      eventId: 'e${DateTime.now().millisecondsSinceEpoch}',
-      hostId: currentUserId,
-      hostName: currentUserName,
-      title: title.isEmpty ? '$_course Study Session' : title,
-      courseCode: _course,
-      location: _location,
-      dateTime: _start,
-      durationMinutes: _duration,
-      maxParticipants: _maxParticipants,
-      visibility: _visibility,
-      note: _noteController.text.trim(),
-      attendeeIds: [currentUserId],
-    );
-    Navigator.pop(context, event);
+    final error = await context.read<EventProvider>().createEvent(
+          title: title.isEmpty ? '$_course Study Session' : title,
+          courseCode: _course,
+          location: _location,
+          dateTime: _start,
+          durationMinutes: _duration,
+          maxParticipants: _maxParticipants,
+          visibility: _visibility,
+          note: _noteController.text.trim(),
+        );
+    if (!mounted) return;
+    if (error == null) {
+      Navigator.pop(context, true);
+      return;
+    }
+    setState(() => _saving = false);
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(error)));
   }
 
   Widget _label(String text) => Padding(
@@ -242,14 +252,21 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
           child: SizedBox(
             height: 50,
             child: FilledButton(
-              onPressed: _submit,
+              onPressed: _saving ? null : _submit,
               style: FilledButton.styleFrom(
                 backgroundColor: AppColors.primary,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(AppSpacing.radius),
                 ),
               ),
-              child: const Text('Create session'),
+              child: _saving
+                  ? const SizedBox(
+                      width: 22,
+                      height: 22,
+                      child: CircularProgressIndicator(
+                          strokeWidth: 2, color: Colors.white),
+                    )
+                  : const Text('Create session'),
             ),
           ),
         ),

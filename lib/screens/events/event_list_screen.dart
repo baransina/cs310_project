@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
-import '../../models/study_event.dart';
+import '../../models/event_model.dart';
+import '../../providers/event_provider.dart';
 import '../../theme.dart';
+import '../../utils/event_helpers.dart';
 import '../../widgets/common_widgets.dart';
 import 'create_event_screen.dart';
 import 'event_detail_screen.dart';
@@ -14,8 +17,8 @@ class EventListScreen extends StatefulWidget {
 }
 
 class _EventListScreenState extends State<EventListScreen> {
-  final List<StudyEvent> events = createDummyEvents();
   bool showMap = false;
+  final Set<String> _busy = {};
 
   void _showMessage(String text) {
     ScaffoldMessenger.of(context)
@@ -23,39 +26,80 @@ class _EventListScreenState extends State<EventListScreen> {
       ..showSnackBar(SnackBar(content: Text(text)));
   }
 
-  void _join(StudyEvent e) {
-    final joined = e.join();
-    setState(() {});
-    _showMessage(joined ? 'You joined ${e.title}' : 'This session is full');
+  Future<void> _join(EventModel e) async {
+    setState(() => _busy.add(e.id));
+    final error = await context.read<EventProvider>().join(e);
+    if (!mounted) return;
+    setState(() => _busy.remove(e.id));
+    _showMessage(error ?? 'You joined ${e.title}');
   }
 
-  Future<void> _openDetail(StudyEvent e) async {
+  Future<void> _openDetail(EventModel e) async {
     final cancelled = await Navigator.push<bool>(
       context,
-      MaterialPageRoute(builder: (_) => EventDetailScreen(event: e)),
+      MaterialPageRoute(builder: (_) => EventDetailScreen(eventId: e.id)),
     );
     if (!mounted) return;
-    if (cancelled == true) {
-      setState(() => events.remove(e));
-      _showMessage('Session cancelled: ${e.title}');
-      return;
-    }
-    setState(() {});
+    if (cancelled == true) _showMessage('Session cancelled: ${e.title}');
   }
 
   Future<void> _hostSession() async {
-    final created = await Navigator.push<StudyEvent>(
+    final created = await Navigator.push<bool>(
       context,
       MaterialPageRoute(builder: (_) => const CreateEventScreen()),
     );
-    if (created == null) return;
-    setState(() => events.add(created));
-    _showMessage('Session created: ${created.title}');
+    if (!mounted) return;
+    if (created == true) _showMessage('Session created');
+  }
+
+  Widget _buildList(EventProvider provider) {
+    if (!provider.isSignedIn) {
+      return const _CenteredMessage(
+        icon: Icons.lock_outline,
+        title: 'Sign in to see study sessions',
+      );
+    }
+    if (provider.isLoading) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    if (provider.error != null) {
+      return _CenteredMessage(
+        icon: Icons.cloud_off,
+        title: provider.error!,
+        action: TextButton(
+          onPressed: provider.retry,
+          child: const Text('Try again'),
+        ),
+      );
+    }
+    final events = provider.events;
+    if (events.isEmpty) {
+      return const _CenteredMessage(
+        icon: Icons.event_available_outlined,
+        title: 'No sessions yet. Host the first one!',
+      );
+    }
+    return ListView.builder(
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.page),
+      itemCount: events.length,
+      itemBuilder: (context, i) {
+        final e = events[i];
+        return EventCard(
+          key: ValueKey(e.id),
+          event: e,
+          isHost: provider.isHost(e),
+          isJoined: provider.isJoined(e),
+          isBusy: _busy.contains(e.id),
+          onTap: () => _openDetail(e),
+          onJoin: () => _join(e),
+        );
+      },
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final sorted = [...events]..sort((a, b) => a.dateTime.compareTo(b.dateTime));
+    final provider = context.watch<EventProvider>();
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -86,24 +130,7 @@ class _EventListScreenState extends State<EventListScreen> {
             ),
           ),
           Expanded(
-            child: showMap
-                ? const _MapPlaceholder()
-                : sorted.isEmpty
-                    ? const Center(
-                        child: Text('No sessions yet. Host the first one!',
-                            style: AppText.small),
-                      )
-                    : ListView.builder(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: AppSpacing.page),
-                        itemCount: sorted.length,
-                        itemBuilder: (context, i) => EventCard(
-                          key: ValueKey(sorted[i].eventId),
-                          event: sorted[i],
-                          onTap: () => _openDetail(sorted[i]),
-                          onJoin: () => _join(sorted[i]),
-                        ),
-                      ),
+            child: showMap ? const _MapPlaceholder() : _buildList(provider),
           ),
           SafeArea(
             top: false,
@@ -114,7 +141,7 @@ class _EventListScreenState extends State<EventListScreen> {
                 width: double.infinity,
                 height: 50,
                 child: FilledButton.icon(
-                  onPressed: _hostSession,
+                  onPressed: provider.isSignedIn ? _hostSession : null,
                   icon: const Icon(Icons.add),
                   label: const Text('Host a session'),
                   style: FilledButton.styleFrom(
@@ -137,23 +164,36 @@ class EventCard extends StatelessWidget {
   const EventCard({
     super.key,
     required this.event,
+    required this.isHost,
+    required this.isJoined,
+    required this.isBusy,
     required this.onTap,
     required this.onJoin,
   });
 
-  final StudyEvent event;
+  final EventModel event;
+  final bool isHost;
+  final bool isJoined;
+  final bool isBusy;
   final VoidCallback onTap;
   final VoidCallback onJoin;
 
   Widget _actionButton() {
-    if (event.isHost) {
+    if (isHost) {
       return const StatusTag(text: 'Hosting', color: AppColors.primary);
     }
-    if (event.isJoined) {
+    if (isJoined) {
       return const StatusTag(text: 'Going', color: AppColors.green);
     }
     if (event.isFull) {
       return const FilledButton(onPressed: null, child: Text('Full'));
+    }
+    if (isBusy) {
+      return const SizedBox(
+        width: 24,
+        height: 24,
+        child: CircularProgressIndicator(strokeWidth: 2),
+      );
     }
     return FilledButton(
       onPressed: onJoin,
@@ -210,6 +250,32 @@ class EventCard extends StatelessWidget {
               _actionButton(),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CenteredMessage extends StatelessWidget {
+  const _CenteredMessage({required this.icon, required this.title, this.action});
+
+  final IconData icon;
+  final String title;
+  final Widget? action;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.lg),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 48, color: AppColors.textGrey),
+            const SizedBox(height: AppSpacing.sm),
+            Text(title, textAlign: TextAlign.center, style: AppText.small),
+            if (action != null) action!,
+          ],
         ),
       ),
     );
