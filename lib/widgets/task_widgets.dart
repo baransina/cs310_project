@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../models/task.dart';
-import '../utils/app_style.dart';
+import '../utils/task_style.dart';
 
-class OptionGroup extends StatelessWidget {
-  const OptionGroup({
+class TaskOptionGroup extends StatelessWidget {
+  const TaskOptionGroup({
     super.key,
     required this.options,
     required this.selected,
@@ -18,8 +18,8 @@ class OptionGroup extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Wrap(
-      spacing: AppSpacing.sm,
-      runSpacing: AppSpacing.sm,
+      spacing: TaskSpacing.sm,
+      runSpacing: TaskSpacing.sm,
       children: [
         for (final option in options)
           ElevatedButton(
@@ -27,12 +27,12 @@ class OptionGroup extends StatelessWidget {
             style: ElevatedButton.styleFrom(
               elevation: 0,
               backgroundColor:
-                  option == selected ? AppColors.primary : AppColors.card,
+                  option == selected ? TaskColors.primary : TaskColors.card,
               foregroundColor:
-                  option == selected ? Colors.white : AppColors.textDark,
+                  option == selected ? Colors.white : TaskColors.textDark,
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(AppSpacing.radius),
-                side: const BorderSide(color: AppColors.border),
+                borderRadius: BorderRadius.circular(TaskSpacing.radius),
+                side: const BorderSide(color: TaskColors.border),
               ),
             ),
             child: Text(option),
@@ -42,21 +42,21 @@ class OptionGroup extends StatelessWidget {
   }
 }
 
-class DueTag extends StatelessWidget {
-  const DueTag({super.key, required this.daysLeft});
+class TaskDueTag extends StatelessWidget {
+  const TaskDueTag({super.key, required this.daysLeft});
   final int daysLeft;
 
   @override
   Widget build(BuildContext context) {
-    final color = AppColors.due(daysLeft);
+    final color = TaskColors.due(daysLeft);
     return Container(
       padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.sm, vertical: AppSpacing.xs),
+          horizontal: TaskSpacing.sm, vertical: TaskSpacing.xs),
       decoration: BoxDecoration(
         border: Border.all(color: color),
-        borderRadius: BorderRadius.circular(AppSpacing.sm),
+        borderRadius: BorderRadius.circular(TaskSpacing.sm),
       ),
-      child: Text(daysLeftText(daysLeft),
+      child: Text(taskDaysLeftText(daysLeft),
           style: TextStyle(
               color: color, fontSize: 12, fontWeight: FontWeight.bold)),
     );
@@ -80,36 +80,36 @@ class TaskCard extends StatelessWidget {
     final done = task.isCompleted;
     return Card(
       elevation: 0,
-      color: AppColors.card,
-      margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+      color: TaskColors.card,
+      margin: const EdgeInsets.only(bottom: TaskSpacing.sm),
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppSpacing.radius),
-        side: const BorderSide(color: AppColors.border),
+        borderRadius: BorderRadius.circular(TaskSpacing.radius),
+        side: const BorderSide(color: TaskColors.border),
       ),
       child: ListTile(
         onTap: onTap,
         leading: done
-            ? const Icon(Icons.check_circle, color: AppColors.green)
+            ? const Icon(Icons.check_circle, color: TaskColors.green)
             : Icon(Icons.circle,
-                size: 12, color: AppColors.priority(task.priority)),
+                size: 12, color: TaskColors.priority(task.priority)),
         title: Text(task.title,
             style: done
-                ? AppText.cardTitle.copyWith(color: AppColors.textGrey)
-                : AppText.cardTitle),
+                ? TaskText.cardTitle.copyWith(color: TaskColors.textGrey)
+                : TaskText.cardTitle),
         subtitle: Text(
           done
               ? task.courseCode
               : '${task.courseCode} · ${task.type} · ${task.priority}',
-          style: AppText.small,
+          style: TaskText.small,
         ),
         trailing: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (!done) DueTag(daysLeft: task.daysLeft),
+            if (!done) TaskDueTag(daysLeft: task.daysLeft),
             IconButton(
               onPressed: onDelete,
               icon: const Icon(Icons.delete_outline),
-              color: AppColors.textGrey,
+              color: TaskColors.textGrey,
             ),
           ],
         ),
@@ -118,8 +118,8 @@ class TaskCard extends StatelessWidget {
   }
 }
 
-class StateMessage extends StatelessWidget {
-  const StateMessage({
+class TaskStateMessage extends StatelessWidget {
+  const TaskStateMessage({
     super.key,
     required this.icon,
     required this.text,
@@ -136,15 +136,15 @@ class StateMessage extends StatelessWidget {
   Widget build(BuildContext context) {
     return Center(
       child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.lg),
+        padding: const EdgeInsets.all(TaskSpacing.lg),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 48, color: AppColors.textGrey),
-            const SizedBox(height: AppSpacing.md),
-            Text(text, textAlign: TextAlign.center, style: AppText.body),
+            Icon(icon, size: 48, color: TaskColors.textGrey),
+            const SizedBox(height: TaskSpacing.md),
+            Text(text, textAlign: TextAlign.center, style: TaskText.body),
             if (actionLabel != null && onAction != null) ...[
-              const SizedBox(height: AppSpacing.md),
+              const SizedBox(height: TaskSpacing.md),
               ElevatedButton(onPressed: onAction, child: Text(actionLabel!)),
             ],
           ],
@@ -154,14 +154,14 @@ class StateMessage extends StatelessWidget {
   }
 }
 
-Widget fieldLabel(String text) => Padding(
-      padding: const EdgeInsets.only(top: AppSpacing.lg, bottom: AppSpacing.sm),
-      child: Text(text, style: AppText.label),
+Widget taskFieldLabel(String text) => Padding(
+      padding: const EdgeInsets.only(top: TaskSpacing.lg, bottom: TaskSpacing.sm),
+      child: Text(text, style: TaskText.label),
     );
 
-Widget errorLine(String? error) => error == null
+Widget taskErrorLine(String? error) => error == null
     ? const SizedBox.shrink()
     : Padding(
-        padding: const EdgeInsets.only(top: AppSpacing.xs),
-        child: Text(error, style: AppText.error),
+        padding: const EdgeInsets.only(top: TaskSpacing.xs),
+        child: Text(error, style: TaskText.error),
       );

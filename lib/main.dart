@@ -4,47 +4,52 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import 'firebase_options.dart';
+import 'providers/deadline_provider.dart';
+import 'providers/settings_provider.dart';
 import 'providers/task_provider.dart';
-import 'screens/task_list_screen.dart';
-import 'services/preferences_service.dart';
+import 'screens/login_screen.dart';
+import 'services/task_filter_service.dart';
 import 'services/task_service.dart';
-import 'utils/app_style.dart';
+import 'theme.dart';
 
-Future<void> main() async {
+void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+  await Firebase.initializeApp(
+    options: DefaultFirebaseOptions.currentPlatform,
+  );
+  runApp(const MyApp());
+}
 
-  runApp(
-    MultiProvider(
+class MyApp extends StatelessWidget {
+  const MyApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return MultiProvider(
       providers: [
+        ChangeNotifierProvider(create: (_) => DeadlineProvider()),
+        ChangeNotifierProvider(create: (_) => SettingsProvider()),
         ChangeNotifierProvider(
           create: (_) => TaskProvider(
             service: TaskService(),
-            preferences: PreferencesService(),
+            preferences: TaskFilterService(),
             userIdChanges:
                 FirebaseAuth.instance.authStateChanges().map((u) => u?.uid),
           ),
         ),
       ],
-      child: const CampusConnectApp(),
-    ),
-  );
-}
-
-class CampusConnectApp extends StatelessWidget {
-  const CampusConnectApp({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      debugShowCheckedModeBanner: false,
-      title: 'CampusConnect',
-      theme: ThemeData(
-        useMaterial3: true,
-        colorScheme: ColorScheme.fromSeed(seedColor: AppColors.primary),
-        scaffoldBackgroundColor: AppColors.background,
+      child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        title: 'CampusConnect',
+        theme: ThemeData(
+          fontFamily: 'Inter',
+          colorScheme: ColorScheme.fromSeed(
+            seedColor: AppColors.primary,
+          ),
+          scaffoldBackgroundColor: AppColors.background,
+        ),
+        home: const LoginScreen(),
       ),
-      home: const TaskListScreen(),
     );
   }
 }

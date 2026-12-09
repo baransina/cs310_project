@@ -3,8 +3,8 @@ import 'package:provider/provider.dart';
 
 import '../models/task.dart';
 import '../providers/task_provider.dart';
-import '../utils/app_style.dart';
-import '../utils/constants.dart';
+import '../utils/task_style.dart';
+import '../utils/task_constants.dart';
 import '../widgets/task_widgets.dart';
 
 class AddEditTaskScreen extends StatefulWidget {
@@ -44,9 +44,9 @@ class _AddEditTaskScreenState extends State<AddEditTaskScreen> {
     if (t != null) {
       _title.text = t.title;
       _description.text = t.description;
-      course = userCourses.contains(t.courseCode) ? t.courseCode : null;
+      course = taskCourses.contains(t.courseCode) ? t.courseCode : null;
       type = taskTypes.contains(t.type) ? t.type : type;
-      priority = priorities.contains(t.priority) ? t.priority : priority;
+      priority = taskPriorities.contains(t.priority) ? t.priority : priority;
       days = t.daysLeft.clamp(0, 30).toDouble();
       hour = t.dueDate.hour.toDouble();
     }
@@ -102,7 +102,7 @@ class _AddEditTaskScreenState extends State<AddEditTaskScreen> {
       messenger.showSnackBar(SnackBar(
         content: Text(isEditing
             ? 'Task updated'
-            : '"${task.title}" saved · due ${formatDueDate(task.dueDate)}'),
+            : '"${task.title}" saved · due ${taskFormatDueDate(task.dueDate)}'),
       ));
       navigator.pop();
     } catch (_) {
@@ -132,7 +132,7 @@ class _AddEditTaskScreenState extends State<AddEditTaskScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        backgroundColor: AppColors.background,
+        backgroundColor: TaskColors.background,
         leadingWidth: 90,
         leading: TextButton(
             onPressed: () => Navigator.pop(context),
@@ -142,11 +142,11 @@ class _AddEditTaskScreenState extends State<AddEditTaskScreen> {
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(
-            AppSpacing.page, 0, AppSpacing.page, AppSpacing.page),
+            TaskSpacing.page, 0, TaskSpacing.page, TaskSpacing.page),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            fieldLabel('Title'),
+            taskFieldLabel('Title'),
             TextField(
               controller: _title,
               decoration: InputDecoration(
@@ -162,60 +162,60 @@ class _AddEditTaskScreenState extends State<AddEditTaskScreen> {
                 }
               },
             ),
-            fieldLabel('Course'),
-            OptionGroup(
-              options: userCourses,
+            taskFieldLabel('Course'),
+            TaskOptionGroup(
+              options: taskCourses,
               selected: course,
               onSelect: (c) => setState(() {
                 course = c;
                 courseError = null;
               }),
             ),
-            errorLine(courseError),
-            fieldLabel('Type'),
-            OptionGroup(
+            taskErrorLine(courseError),
+            taskFieldLabel('Type'),
+            TaskOptionGroup(
               options: taskTypes,
               selected: type,
               onSelect: (t) => setState(() => type = t),
             ),
-            fieldLabel('Due date'),
+            taskFieldLabel('Due date'),
             Container(
-              padding: const EdgeInsets.all(AppSpacing.md),
-              decoration: boxStyle(
-                  border: dueError == null ? AppColors.border : AppColors.red),
+              padding: const EdgeInsets.all(TaskSpacing.md),
+              decoration: taskBoxStyle(
+                  border: dueError == null ? TaskColors.border : TaskColors.red),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(formatDueDate(dueDate), style: AppText.cardTitle),
-                  const SizedBox(height: AppSpacing.sm),
+                  Text(taskFormatDueDate(dueDate), style: TaskText.cardTitle),
+                  const SizedBox(height: TaskSpacing.sm),
                   Text('Days from today: ${days.toInt()}',
-                      style: AppText.small),
+                      style: TaskText.small),
                   slider(days, 30, '${days.toInt()}', (v) => days = v),
-                  Text('Hour: ${twoDigits(hour.toInt())}:00',
-                      style: AppText.small),
-                  slider(hour, 23, '${twoDigits(hour.toInt())}:00',
+                  Text('Hour: ${taskTwoDigits(hour.toInt())}:00',
+                      style: TaskText.small),
+                  slider(hour, 23, '${taskTwoDigits(hour.toInt())}:00',
                       (v) => hour = v),
                 ],
               ),
             ),
-            errorLine(dueError),
-            fieldLabel('Priority'),
-            OptionGroup(
-              options: priorities,
+            taskErrorLine(dueError),
+            taskFieldLabel('Priority'),
+            TaskOptionGroup(
+              options: taskPriorities,
               selected: priority,
               onSelect: (p) => setState(() => priority = p),
             ),
-            fieldLabel('Description'),
+            taskFieldLabel('Description'),
             TextField(
               controller: _description,
               maxLines: 4,
               decoration: const InputDecoration(
                   hintText: 'Optional notes', border: OutlineInputBorder()),
             ),
-            const SizedBox(height: AppSpacing.lg),
+            const SizedBox(height: TaskSpacing.lg),
             ElevatedButton(
               onPressed: _saving ? null : save,
-              style: mainButtonStyle(),
+              style: taskButtonStyle(),
               child: _saving
                   ? const SizedBox(
                       height: 20,

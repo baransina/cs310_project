@@ -3,14 +3,14 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../models/task.dart';
-import '../services/preferences_service.dart';
+import '../services/task_filter_service.dart';
 import '../services/task_service.dart';
-import '../utils/constants.dart';
+import '../utils/task_constants.dart';
 
 class TaskProvider extends ChangeNotifier {
   TaskProvider({
     required TaskService service,
-    required PreferencesService preferences,
+    required TaskFilterService preferences,
     required Stream<String?> userIdChanges,
   })  : _service = service,
         _preferences = preferences {
@@ -19,7 +19,7 @@ class TaskProvider extends ChangeNotifier {
   }
 
   final TaskService _service;
-  final PreferencesService _preferences;
+  final TaskFilterService _preferences;
   StreamSubscription<String?>? _authSub;
   StreamSubscription<List<Task>>? _tasksSub;
 
@@ -118,7 +118,7 @@ class TaskProvider extends ChangeNotifier {
   Future<void> _loadSavedFilter() async {
     try {
       final saved = await _preferences.getTaskFilter();
-      if (saved != null && (saved == 'All' || userCourses.contains(saved))) {
+      if (saved != null && (saved == 'All' || taskCourses.contains(saved))) {
         _filter = saved;
         _notify();
       }

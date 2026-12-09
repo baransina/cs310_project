@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import '../theme.dart';
 import 'home/home_screen.dart';
-import 'tasks/task_list_screen.dart' show TaskListScreen;
+import 'task_list_screen.dart' show TaskListScreen;
 import 'events/event_list_screen.dart';
 import 'friends/friends_screen.dart';
 import 'profile_screen.dart';

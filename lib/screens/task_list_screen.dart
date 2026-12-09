@@ -3,8 +3,8 @@ import 'package:provider/provider.dart';
 
 import '../models/task.dart';
 import '../providers/task_provider.dart';
-import '../utils/app_style.dart';
-import '../utils/constants.dart';
+import '../utils/task_style.dart';
+import '../utils/task_constants.dart';
 import '../widgets/task_widgets.dart';
 import 'add_edit_task_screen.dart';
 import 'task_detail_screen.dart';
@@ -55,14 +55,14 @@ class TaskListScreen extends StatelessWidget {
 
     return Scaffold(
       appBar: AppBar(
-        backgroundColor: AppColors.background,
-        title: const Text('Tasks', style: AppText.title),
+        backgroundColor: TaskColors.background,
+        title: const Text('Tasks', style: TaskText.title),
       ),
       body: _body(context, provider),
       floatingActionButton: provider.isSignedIn
           ? FloatingActionButton(
               onPressed: () => _open(context, const AddEditTaskScreen()),
-              backgroundColor: AppColors.primary,
+              backgroundColor: TaskColors.primary,
               foregroundColor: Colors.white,
               child: const Icon(Icons.add),
             )
@@ -75,7 +75,7 @@ class TaskListScreen extends StatelessWidget {
       return const Center(child: CircularProgressIndicator());
     }
     if (provider.error != null) {
-      return StateMessage(
+      return TaskStateMessage(
         icon: Icons.error_outline,
         text: provider.error!,
         actionLabel: 'Try again',
@@ -83,11 +83,11 @@ class TaskListScreen extends StatelessWidget {
       );
     }
     if (!provider.isSignedIn) {
-      return const StateMessage(
+      return const TaskStateMessage(
           icon: Icons.lock_outline, text: 'Please sign in to see your tasks.');
     }
     if (provider.tasks.isEmpty) {
-      return const StateMessage(
+      return const TaskStateMessage(
         icon: Icons.inbox_outlined,
         text: 'You have no tasks yet.\nTap + to add your first one.',
       );
@@ -98,31 +98,31 @@ class TaskListScreen extends StatelessWidget {
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(
-          AppSpacing.page, AppSpacing.sm, AppSpacing.page, 80),
+          TaskSpacing.page, TaskSpacing.sm, TaskSpacing.page, 80),
       children: [
-        OptionGroup(
-          options: const ['All', ...userCourses],
+        TaskOptionGroup(
+          options: const ['All', ...taskCourses],
           selected: provider.filter,
           onSelect: provider.setFilter,
         ),
-        const SizedBox(height: AppSpacing.md),
+        const SizedBox(height: TaskSpacing.md),
         if (active.isEmpty)
           Padding(
-            padding: const EdgeInsets.all(AppSpacing.lg),
+            padding: const EdgeInsets.all(TaskSpacing.lg),
             child: Text(
               completed.isEmpty
                   ? 'No tasks for this course. Tap + to add one.'
                   : 'All done here!',
               textAlign: TextAlign.center,
-              style: AppText.small,
+              style: TaskText.small,
             ),
           ),
         for (final t in active) _card(context, t),
         if (completed.isNotEmpty)
           Padding(
-            padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+            padding: const EdgeInsets.symmetric(vertical: TaskSpacing.sm),
             child:
-                Text('Completed (${completed.length})', style: AppText.section),
+                Text('Completed (${completed.length})', style: TaskText.section),
           ),
         for (final t in completed) _card(context, t),
       ],

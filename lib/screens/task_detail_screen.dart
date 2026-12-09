@@ -3,8 +3,8 @@ import 'package:provider/provider.dart';
 
 import '../models/task.dart';
 import '../providers/task_provider.dart';
-import '../utils/app_style.dart';
-import '../utils/constants.dart';
+import '../utils/task_style.dart';
+import '../utils/task_constants.dart';
 import 'add_edit_task_screen.dart';
 
 class TaskDetailScreen extends StatefulWidget {
@@ -44,15 +44,15 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
 
   Widget countdownBox(int value, String unit) => Expanded(
         child: Container(
-          margin: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
-          padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
-          decoration: boxStyle(),
+          margin: const EdgeInsets.symmetric(horizontal: TaskSpacing.xs),
+          padding: const EdgeInsets.symmetric(vertical: TaskSpacing.md),
+          decoration: taskBoxStyle(),
           child: Column(
             children: [
-              Text(twoDigits(value),
+              Text(taskTwoDigits(value),
                   style: const TextStyle(
                       fontSize: 32, fontWeight: FontWeight.bold)),
-              Text(unit, style: AppText.small),
+              Text(unit, style: TaskText.small),
             ],
           ),
         ),
@@ -64,9 +64,9 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
 
     if (task == null) {
       return Scaffold(
-        appBar: AppBar(backgroundColor: AppColors.background),
+        appBar: AppBar(backgroundColor: TaskColors.background),
         body: const Center(
-          child: Text('This task no longer exists.', style: AppText.body),
+          child: Text('This task no longer exists.', style: TaskText.body),
         ),
       );
     }
@@ -78,19 +78,19 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        backgroundColor: AppColors.background,
+        backgroundColor: TaskColors.background,
         title: const Text('Tasks'),
         actions: [
           TextButton(onPressed: () => _openEdit(task), child: const Text('Edit'))
         ],
       ),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.all(AppSpacing.page),
+        padding: const EdgeInsets.all(TaskSpacing.page),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Wrap(
-              spacing: AppSpacing.sm,
+              spacing: TaskSpacing.sm,
               children: [
                 Chip(
                     label: Text(
@@ -98,15 +98,15 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                 Chip(
                   label: Text(task.priority.toUpperCase(),
                       style: TextStyle(
-                          color: AppColors.priority(task.priority),
+                          color: TaskColors.priority(task.priority),
                           fontWeight: FontWeight.bold)),
                 ),
               ],
             ),
-            const SizedBox(height: AppSpacing.sm),
-            Text(task.title, style: AppText.title),
-            Text(formatDueDate(task.dueDate), style: AppText.small),
-            const SizedBox(height: AppSpacing.lg),
+            const SizedBox(height: TaskSpacing.sm),
+            Text(task.title, style: TaskText.title),
+            Text(taskFormatDueDate(task.dueDate), style: TaskText.small),
+            const SizedBox(height: TaskSpacing.lg),
             Row(
               children: [
                 countdownBox(left.inDays, 'DAYS'),
@@ -114,11 +114,11 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                 countdownBox(left.inMinutes % 60, 'MIN'),
               ],
             ),
-            const SizedBox(height: AppSpacing.lg),
+            const SizedBox(height: TaskSpacing.lg),
             Row(
               children: [
-                const Expanded(child: Text('Progress', style: AppText.section)),
-                Text('${progress.toInt()}%', style: AppText.section),
+                const Expanded(child: Text('Progress', style: TaskText.section)),
+                Text('${progress.toInt()}%', style: TaskText.section),
               ],
             ),
             Slider(
@@ -138,31 +138,31 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
             ),
             if (task.description.isNotEmpty)
               Padding(
-                padding: const EdgeInsets.only(bottom: AppSpacing.lg),
-                child: Text(task.description, style: AppText.body),
+                padding: const EdgeInsets.only(bottom: TaskSpacing.lg),
+                child: Text(task.description, style: TaskText.body),
               ),
             ElevatedButton(
               onPressed: task.progress == 0 && !done
                   ? () => _update(task.copyWith(progress: 10),
                       message: 'Good luck! Progress set to 10%')
                   : null,
-              style: mainButtonStyle(filled: false),
+              style: taskButtonStyle(filled: false),
               child: Text(task.progress == 0 ? 'I started' : 'Started'),
             ),
-            const SizedBox(height: AppSpacing.sm),
+            const SizedBox(height: TaskSpacing.sm),
             ElevatedButton(
               onPressed: () => _update(
                 task.copyWith(
                     isCompleted: !done, progress: done ? task.progress : 100),
                 message: done ? 'Task marked as not done' : 'Task marked as done',
               ),
-              style: mainButtonStyle(filled: !done),
+              style: taskButtonStyle(filled: !done),
               child: Text(done ? 'Mark as not done' : 'Mark as done'),
             ),
-            const SizedBox(height: AppSpacing.md),
-            if (currentNagLevel == 'Harassment' && !done)
+            const SizedBox(height: TaskSpacing.md),
+            if (taskNagLevel == 'Harassment' && !done)
               const Text('No snooze available in Harassment Mode.',
-                  textAlign: TextAlign.center, style: AppText.small),
+                  textAlign: TextAlign.center, style: TaskText.small),
           ],
         ),
       ),
