@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../providers/auth_provider.dart';
 
 class ProfileScreen extends StatefulWidget {
 	const ProfileScreen({
@@ -37,8 +39,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
 	}
 
 	void _startEditing() {
-		_nameController.text = _name;
-		_majorController.text = _major;
+		final user = context.read<AppAuthProvider>().user;
+		_nameController.text = user?.name ?? _name;
+		_majorController.text = user?.major ?? _major;
 
 		setState(() {
 			_isEditing = true;
@@ -51,14 +54,52 @@ class _ProfileScreenState extends State<ProfileScreen> {
 		});
 	}
 
-	void _saveProfile() {
-		if (_formKey.currentState!.validate()) {
+	Future<void> _saveProfile() async {
+		final auth = context.read<AppAuthProvider>();
+
+		if (auth.isLoading) return;
+		if (!_formKey.currentState!.validate()) return;
+
+		final success = await auth.updateProfile(
+			_nameController.text,
+			_majorController.text,
+		);
+
+		if (!mounted) return;
+
+		if (success) {
 			setState(() {
-				_name = _nameController.text.trim();
-				_major = _majorController.text.trim();
 				_isEditing = false;
 			});
 		}
+
+		ScaffoldMessenger.of(context).showSnackBar(
+			SnackBar(
+				content: Text(
+					success
+						? 'Profile saved.'
+						: (auth.errorMessage ?? 'Could not save profile.'),
+				),
+			),
+		);
+	}
+
+	Future<void> _signOut() async {
+		final auth = context.read<AppAuthProvider>();
+		final success = await auth.signOut();
+
+		if (!mounted) return;
+
+		if (!success) {
+			ScaffoldMessenger.of(context).showSnackBar(
+				SnackBar(
+					content: Text(auth.errorMessage ?? 'Could not sign out.'),
+				),
+			);
+			return;
+		}
+
+		Navigator.popUntil(context, (route) => route.isFirst);
 	}
 
 	@override
@@ -70,6 +111,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
 	@override
 	Widget build(BuildContext context) {
+		final auth = context.watch<AppAuthProvider>();
+		final user = auth.user;
 		return Scaffold(
 			appBar: AppBar(
 				title: const Text('Profile'),
@@ -88,7 +131,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 							),
 							const SizedBox(height: 16),
 							Text(
-								_name,
+								user?.name ?? _name,
 								textAlign: TextAlign.center,
 								style: const TextStyle(
 									fontSize: 26,
@@ -97,7 +140,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 							),
 							const SizedBox(height: 8),
 							Text(
-								_major,
+								user?.major ?? _major,
 								textAlign: TextAlign.center,
 							),
 							const SizedBox(height: 8),
@@ -146,11 +189,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
 											),
 											const SizedBox(height: 16),
 											ElevatedButton(
-												onPressed: _saveProfile,
-												child: const Text('Save'),
+												onPressed: auth.isLoading ? null : _saveProfile,
+												child: Text(auth.isLoading ? 'Saving...' : 'Save'),
 											),
 											TextButton(
-												onPressed: _cancelEditing,
+												onPressed: auth.isLoading ? null : _cancelEditing,
 												child: const Text('Cancel'),
 											),
 										],
@@ -194,6 +237,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
 							),
 							const SizedBox(height: 8),
 							Text(widget.nagLevel),
+							const SizedBox(height: 24),
+							if (auth.isLoading)
+								const LinearProgressIndicator(),
+							OutlinedButton(
+								onPressed: auth.isLoading ? null : _signOut,
+								child: const Text('Log out'),
+							),
 						],
 					),
 				),

@@ -5,7 +5,7 @@ import '../models/user_model.dart';
 import '../services/auth_service.dart';
 import '../services/user_service.dart';
 
-class AuthProvider extends ChangeNotifier {
+class AppAuthProvider extends ChangeNotifier {
 	final AuthService _authService = AuthService();
 	final UserService _userService = UserService();
 
@@ -16,45 +16,28 @@ class AuthProvider extends ChangeNotifier {
 	UserModel? get user => _user;
 	bool get isLoading => _isLoading;
 	String? get errorMessage => _errorMessage;
+	bool get needsProfile => _user == null || _user!.name.trim().isEmpty || _user!.major.trim().isEmpty;
 
 	Stream<User?> authStateChanges() {
 		return _authService.authStateChanges();
 	}
 
 	Future<bool> signIn(String email, String password) async {
+		if (_isLoading) return false;
+
 		_isLoading = true;
 		_errorMessage = null;
 		_user = null;
 		notifyListeners();
 
 		try {
-			final result = await _authService.signIn(
-				email,
-				password,
-			);
-
-			final firebaseUser = result.user;
-
-			if (firebaseUser == null) {
-				_errorMessage = 'Could not sign in.';
-				return false;
-			}
-
-			_user = await _userService.getUser(firebaseUser.uid);
-
-			if (_user == null) {
-				_errorMessage =
-					'You are signed in, but your profile is not set up yet.';
-				return false;
-			}
-
+			await _authService.signIn(email, password);
 			return true;
 		} on FirebaseAuthException catch (e) {
 			_errorMessage = _authService.errorMessage(e.code);
 			return false;
 		} catch (e) {
-			_errorMessage =
-				'Could not load your profile. Please try again.';
+			_errorMessage = 'Could not sign in. Please try again.';
 			return false;
 		} finally {
 			_isLoading = false;
@@ -62,24 +45,135 @@ class AuthProvider extends ChangeNotifier {
 		}
 	}
 
-	Future<bool> loadUser(String uid) async {
+	Future<UserModel?> fetchProfile(String uid) async {
+		final profile = await _userService.getUser(uid);
+
+		if (_authService.currentUser?.uid == uid) {
+			_user = profile;
+			notifyListeners();
+		}
+
+		return profile;
+	}
+		Future<bool> signUp(String email, String password) async {
+		if (_isLoading) return false;
+
 		_isLoading = true;
 		_errorMessage = null;
 		_user = null;
 		notifyListeners();
 
 		try {
-			_user = await _userService.getUser(uid);
+			await _authService.signUp(email, password);
+			return true;
+		} on FirebaseAuthException catch (e) {
+			_errorMessage = _authService.errorMessage(e.code);
+			return false;
+		} catch (e) {
+			_errorMessage = 'Could not create your account.';
+			return false;
+		} finally {
+			_isLoading = false;
+			notifyListeners();
+		}
+	}
 
-			if (_user == null) {
-				_errorMessage = 'Your profile is not set up yet.';
-				return false;
-			}
+	Future<bool> completeProfile(
+		String name,
+		String major,
+		List<String> courses,
+		String nagLevel,
+	) async {
+		if (_isLoading) return false;
+
+		final firebaseUser = _authService.currentUser;
+
+		if (firebaseUser == null) {
+			_errorMessage = 'Please sign in first.';
+			notifyListeners();
+			return false;
+		}
+
+		_isLoading = true;
+		_errorMessage = null;
+		notifyListeners();
+
+		try {
+			final profile = UserModel(
+				uid: firebaseUser.uid,
+				email: firebaseUser.email ?? '',
+				name: name.trim(),
+				major: major.trim(),
+				courses: courses,
+				nagLevel: nagLevel,
+			);
+
+			await _userService.createUser(profile);
+			_user = profile;
+			return true;
+		} catch (e) {
+			_errorMessage = 'Could not save your profile. Please try again.';
+			return false;
+		} finally {
+			_isLoading = false;
+			notifyListeners();
+		}
+	}
+
+	Future<bool> updateProfile(String name, String major) async {
+		if (_isLoading) return false;
+
+		final currentUser = _user;
+
+		if (currentUser == null) {
+			_errorMessage = 'Please sign in first.';
+			notifyListeners();
+			return false;
+		}
+
+		_isLoading = true;
+		_errorMessage = null;
+		notifyListeners();
+
+		try {
+			await _userService.updateProfile(
+				currentUser.uid,
+				name.trim(),
+				major.trim(),
+			);
+
+			_user = UserModel(
+				uid: currentUser.uid,
+				email: currentUser.email,
+				name: name.trim(),
+				major: major.trim(),
+				courses: currentUser.courses,
+				nagLevel: currentUser.nagLevel,
+			);
 
 			return true;
 		} catch (e) {
-			_errorMessage =
-				'Could not load your profile. Please try again.';
+			_errorMessage = 'Could not update your profile.';
+			return false;
+		} finally {
+			_isLoading = false;
+			notifyListeners();
+		}
+	}
+
+	Future<bool> signOut() async {
+		if (_isLoading) return false;
+
+		_isLoading = true;
+		_errorMessage = null;
+		notifyListeners();
+
+		try {
+			await _authService.signOut();
+			_user = null;
+			return true;
+		} catch (e) {
+			_errorMessage = 'Could not sign out. Please try again.';
 			return false;
 		} finally {
 			_isLoading = false;

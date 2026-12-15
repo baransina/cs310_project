@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../providers/deadline_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../theme.dart';
+import '../../providers/auth_provider.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -131,6 +132,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     final deadlineProvider = context.watch<DeadlineProvider>();
     final settingsProvider = context.watch<SettingsProvider>();
+    final user = context.watch<AppAuthProvider>().user;
     final next = deadlineProvider.nextDeadline;
     final selectedPriority = settingsProvider.selectedPriority;
 
@@ -156,7 +158,9 @@ class _HomeScreenState extends State<HomeScreen> {
                     children: [
                       Text('Good morning,', style: AppText.label),
                       Text(
-                        'Deniz',
+                        user == null || user.name.trim().isEmpty
+                          ? 'Student'
+                          : user.name.trim().split(' ').first,
                         style: AppText.title.copyWith(fontSize: 28),
                       ),
                     ],
@@ -164,7 +168,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   const CircleAvatar(
                     radius: 24,
                     backgroundImage:
-                    NetworkImage('https://i.pravatar.cc/150?img=11'),
+                    AssetImage('assets/images/profile_avatar.png'),
                   ),
                 ],
               ),

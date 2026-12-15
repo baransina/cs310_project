@@ -15,7 +15,7 @@ class UserModel {
 		required this.nagLevel,
 	});
 
-	factory UserModel.fromMap(
+	factory UserModel.fromJson(
 		Map<String, dynamic> map, {
 		required String uid,
 	}) {
@@ -39,7 +39,7 @@ class UserModel {
 		);
 	}
 
-	Map<String, dynamic> toMap() {
+	Map<String, dynamic> toJson() {
 		return {
 			'uid': uid,
 			'email': email,

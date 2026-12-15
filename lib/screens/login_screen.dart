@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'signup_screen.dart';
-import 'root_screen.dart';
+import 'package:provider/provider.dart';
+import '../providers/auth_provider.dart';
 
 class LoginScreen extends StatefulWidget {
 	const LoginScreen({super.key});
@@ -16,16 +17,24 @@ class _LoginScreenState extends State<LoginScreen> {
 
 	bool _hidePassword = true;
 
-	void _signIn() {
-		if (_formKey.currentState!.validate()) {
-			Navigator.pushAndRemoveUntil(
-				context,
-				MaterialPageRoute(
-					builder: (context) => RootScreen(
-						email: _emailController.text.trim(),
-					),
+	Future<void> _signIn() async {
+		final auth = context.read<AppAuthProvider>();
+
+		if (auth.isLoading) return;
+		if (!_formKey.currentState!.validate()) return;
+
+		final success = await auth.signIn(
+			_emailController.text.trim(),
+			_passwordController.text,
+		);
+
+		if (!mounted) return;
+
+		if (!success) {
+			ScaffoldMessenger.of(context).showSnackBar(
+				SnackBar(
+					content: Text(auth.errorMessage ?? 'Could not sign in.'),
 				),
-				(route) => false,
 			);
 		}
 	}
@@ -39,6 +48,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
 	@override
 	Widget build(BuildContext context) {
+		final auth = context.watch<AppAuthProvider>();
 		return Scaffold(
 			body: SafeArea(
 				child: SingleChildScrollView(
@@ -125,12 +135,12 @@ class _LoginScreenState extends State<LoginScreen> {
 								),
 								const SizedBox(height: 24),
 								ElevatedButton(
-									onPressed: _signIn,
-									child: const Text('Sign in'),
+									onPressed: auth.isLoading ? null : _signIn,
+									child: Text(auth.isLoading ? 'Signing in...' : 'Sign in'),
 								),
 								const SizedBox(height: 8),
 								TextButton(
-									onPressed: () {
+									onPressed: auth.isLoading ? null : () {
 										Navigator.push(
 											context,
 											MaterialPageRoute(

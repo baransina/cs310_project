@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'notification_level_screen.dart';
+import 'package:provider/provider.dart';
+import '../providers/auth_provider.dart';
 
 class ProfileSetupScreen extends StatefulWidget {
 	const ProfileSetupScreen({
@@ -72,6 +74,24 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
 		}
 	}
 
+	Future<void> _signOut() async {
+		final auth = context.read<AppAuthProvider>();
+		final success = await auth.signOut();
+
+		if (!mounted) return;
+
+		if (!success) {
+			ScaffoldMessenger.of(context).showSnackBar(
+				SnackBar(
+					content: Text(auth.errorMessage ?? 'Could not sign out.'),
+				),
+			);
+			return;
+		}
+
+		Navigator.popUntil(context, (route) => route.isFirst);
+	}
+
 	@override
 	void dispose() {
 		_nameController.dispose();
@@ -82,9 +102,16 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
 
 	@override
 	Widget build(BuildContext context) {
+		final auth = context.watch<AppAuthProvider>();
 		return Scaffold(
 			appBar: AppBar(
 				title: const Text('Set up your profile'),
+				actions: [
+					TextButton(
+						onPressed: auth.isLoading ? null : _signOut,
+						child: const Text('Log out'),
+					),
+				],
 			),
 			body: SafeArea(
 				child: SingleChildScrollView(

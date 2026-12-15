@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
-import 'root_screen.dart';
+import 'package:provider/provider.dart';
+import '../providers/auth_provider.dart';
 
 class NotificationLevelScreen extends StatefulWidget {
 	const NotificationLevelScreen({
@@ -42,24 +43,39 @@ class _NotificationLevelScreenState
 		return 'Frequent reminders as deadlines approach.';
 	}
 
-	void _finishSetup() {
-		Navigator.pushAndRemoveUntil(
-			context,
-			MaterialPageRoute(
-				builder: (context) => RootScreen(
-					email: widget.email,
-					name: widget.name,
-					major: widget.major,
-					courses: widget.courses,
-					nagLevel: _selectedLevel,
+	Future<void> _finishSetup() async {
+		final auth = context.read<AppAuthProvider>();
+
+		if (auth.isLoading) return;
+
+		final success = await auth.completeProfile(
+			widget.name,
+			widget.major,
+			widget.courses,
+			_selectedLevel,
+		);
+
+		if (!mounted) return;
+
+		if (!success) {
+			ScaffoldMessenger.of(context).showSnackBar(
+				SnackBar(
+					content: Text(auth.errorMessage ?? 'Could not save profile.'),
 				),
-			),
-			(route) => false,
+			);
+			return;
+		}
+
+		Navigator.popUntil(context, (route) => route.isFirst);
+
+		ScaffoldMessenger.of(context).showSnackBar(
+			const SnackBar(content: Text('Profile created.')),
 		);
 	}
 
 	@override
 	Widget build(BuildContext context) {
+		final auth = context.watch<AppAuthProvider>();
 		return Scaffold(
 			appBar: AppBar(
 				title: const Text('Notification level'),
@@ -117,9 +133,11 @@ class _NotificationLevelScreenState
 									),
 								),
 							const SizedBox(height: 16),
+							if (auth.isLoading)
+								const LinearProgressIndicator(),
 							ElevatedButton(
-								onPressed: _finishSetup,
-								child: const Text('Finish setup'),
+								onPressed: auth.isLoading ? null : _finishSetup,
+								child: Text(auth.isLoading ? 'Saving...' : 'Finish setup'),
 							),
 						],
 					),

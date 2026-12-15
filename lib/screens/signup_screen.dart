@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
-import 'profile_setup_screen.dart';
+import 'package:provider/provider.dart';
+import '../providers/auth_provider.dart';
 
 class SignUpScreen extends StatefulWidget {
 	const SignUpScreen({super.key});
@@ -16,38 +17,29 @@ class _SignUpScreenState extends State<SignUpScreen> {
 
 	bool _hidePassword = true;
 
-	void _createAccount() {
-		if (_formKey.currentState!.validate()) {
-			showDialog(
-				context: context,
-				builder: (dialogContext) {
-					return AlertDialog(
-						title: const Text('Information checked'),
-						content: const Text(
-							'Your details are valid. This is a UI demo; '
-							'account creation will be connected in Step 3.',
-						),
-						actions: [
-							TextButton(
-								onPressed: () {
-									Navigator.pop(dialogContext);
+	Future<void> _createAccount() async {
+		final auth = context.read<AppAuthProvider>();
 
-									Navigator.push(
-										context,
-										MaterialPageRoute(
-											builder: (context) => ProfileSetupScreen(
-												email: _emailController.text.trim(),
-											),
-										),
-									);
-								},
-								child: const Text('Continue'),
-							),
-						],
-					);
-				},
+		if (auth.isLoading) return;
+		if (!_formKey.currentState!.validate()) return;
+
+		final success = await auth.signUp(
+			_emailController.text.trim(),
+			_passwordController.text,
+		);
+
+		if (!mounted) return;
+
+		if (!success) {
+			ScaffoldMessenger.of(context).showSnackBar(
+				SnackBar(
+					content: Text(auth.errorMessage ?? 'Could not create account.'),
+				),
 			);
+			return;
 		}
+
+		Navigator.popUntil(context, (route) => route.isFirst);
 	}
 
 	@override
@@ -60,6 +52,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
 
 	@override
 	Widget build(BuildContext context) {
+		final auth = context.watch<AppAuthProvider>();
 		return Scaffold(
 			appBar: AppBar(
 				title: const Text('Create account'),
@@ -133,7 +126,9 @@ class _SignUpScreenState extends State<SignUpScreen> {
 										if (value == null || value.trim().isEmpty) {
 											return 'Enter your password';
 										}
-
+										if (value.length < 6) {
+											return 'Use at least 6 characters';
+										}
 										return null;
 									},
 								),
@@ -159,8 +154,8 @@ class _SignUpScreenState extends State<SignUpScreen> {
 								),
 								const SizedBox(height: 24),
 								ElevatedButton(
-									onPressed: _createAccount,
-									child: const Text('Create account'),
+									onPressed: auth.isLoading ? null : _createAccount,
+									child: Text(auth.isLoading ? 'Creating account...' : 'Create account'),
 								),
 							],
 						),

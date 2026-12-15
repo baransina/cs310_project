@@ -9,7 +9,7 @@ class UserService {
 		await _firestore
 			.collection('users')
 			.doc(user.uid)
-			.set(user.toMap());
+			.set(user.toJson());
 	}
 
 	Future<UserModel?> getUser(String uid) async {
@@ -24,9 +24,19 @@ class UserService {
 			return null;
 		}
 
-		return UserModel.fromMap(
+		return UserModel.fromJson(
 			data,
 			uid: document.id,
 		);
+	}
+	Future<void> updateProfile(
+		String uid,
+		String name,
+		String major,
+	) async {
+		await _firestore.collection('users').doc(uid).update({
+			'name': name,
+			'major': major,
+		});
 	}
 }

@@ -8,7 +8,8 @@ import 'providers/deadline_provider.dart';
 import 'providers/event_provider.dart';
 import 'providers/settings_provider.dart';
 import 'providers/task_provider.dart';
-import 'screens/login_screen.dart';
+import 'screens/auth_gate.dart';
+import 'providers/auth_provider.dart';
 import 'services/event_service.dart';
 import 'services/task_filter_service.dart';
 import 'services/task_service.dart';
@@ -29,6 +30,7 @@ class MyApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MultiProvider(
       providers: [
+        ChangeNotifierProvider(create: (_) => AppAuthProvider()),
         ChangeNotifierProvider(create: (_) => DeadlineProvider()),
         ChangeNotifierProvider(create: (_) => SettingsProvider()),
         ChangeNotifierProvider(
@@ -56,7 +58,7 @@ class MyApp extends StatelessWidget {
           ),
           scaffoldBackgroundColor: AppColors.background,
         ),
-        home: const LoginScreen(),
+        home: const AuthGate(),
       ),
     );
   }
