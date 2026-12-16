@@ -1,10 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../../providers/deadline_provider.dart';
-import '../../providers/settings_provider.dart';
-import '../../theme.dart';
+import '../../models/deadline_model.dart';
+import '../../models/event_model.dart';
+import '../../models/task.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/deadline_provider.dart';
+import '../../providers/event_provider.dart';
+import '../../providers/settings_provider.dart';
+import '../../providers/task_provider.dart';
+import '../../theme.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -14,28 +19,7 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  var todayTasks = [
-    {
-      'id': '1',
-      'title': 'Project prototype',
-      'course': 'CS310',
-      'priority': 'High',
-      'color': AppColors.red,
-    },
-    {
-      'id': '2',
-      'title': 'Quiz 3 revision',
-      'course': 'CS303',
-      'priority': 'Medium',
-      'color': AppColors.orange,
-    },
-  ];
-
-  void _removeTask(String id) {
-    setState(() {
-      todayTasks.removeWhere((task) => task['id'] == id);
-    });
-  }
+  String? _selectedDeadlineId;
 
   String _formatCountdown(DateTime dueDate) {
     final diff = dueDate.difference(DateTime.now());
@@ -44,6 +28,24 @@ class _HomeScreenState extends State<HomeScreen> {
     final hours = (diff.inHours % 24).toString().padLeft(2, '0');
     final minutes = (diff.inMinutes % 60).toString().padLeft(2, '0');
     return '${days}d ${hours}h ${minutes}m';
+  }
+
+  Color _priorityColor(String priority) {
+    switch (priority.toLowerCase()) {
+      case 'high':
+        return AppColors.red;
+      case 'medium':
+        return AppColors.orange;
+      default:
+        return AppColors.primary;
+    }
+  }
+
+  String _formatEventMeta(EventModel event) {
+    final hour = event.dateTime.hour.toString().padLeft(2, '0');
+    final minute = event.dateTime.minute.toString().padLeft(2, '0');
+    final date = '${event.dateTime.day}/${event.dateTime.month}';
+    return '${event.location} • $date $hour:$minute • ${event.seatsTaken}/${event.maxParticipants} seats';
   }
 
   Future<void> _showAddDeadlineDialog(BuildContext context) async {
@@ -128,19 +130,75 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  Future<void> _toggleTaskCompleted(
+      BuildContext context,
+      TaskProvider taskProvider,
+      Task task,
+      ) async {
+    final completed = task.copyWith(isCompleted: true, progress: 100);
+    await taskProvider.updateTask(completed);
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Completed "${task.title}"'),
+        action: SnackBarAction(
+          label: 'Undo',
+          onPressed: () => taskProvider.updateTask(task),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _handleEventAction(
+      BuildContext context,
+      EventProvider eventProvider,
+      EventModel event,
+      ) async {
+    final isJoined = eventProvider.isJoined(event);
+    final error = isJoined
+        ? await eventProvider.leave(event)
+        : await eventProvider.join(event);
+
+    if (!context.mounted) return;
+    if (error != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(error)),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final deadlineProvider = context.watch<DeadlineProvider>();
     final settingsProvider = context.watch<SettingsProvider>();
+    final taskProvider = context.watch<TaskProvider>();
+    final eventProvider = context.watch<EventProvider>();
     final user = context.watch<AppAuthProvider>().user;
-    final next = deadlineProvider.nextDeadline;
+
+    final displayName = (user == null || user.name.trim().isEmpty)
+        ? 'Student'
+        : user.name.trim().split(' ').first;
+
+    DeadlineModel? next = deadlineProvider.nextDeadline;
+    if (_selectedDeadlineId != null) {
+      final selected = deadlineProvider.deadlines
+          .where((d) => d.id == _selectedDeadlineId);
+      if (selected.isNotEmpty) {
+        next = selected.first;
+      }
+    }
+
     final selectedPriority = settingsProvider.selectedPriority;
 
     final filteredTodayTasks = selectedPriority == 'All'
-        ? todayTasks
-        : todayTasks
-        .where((t) => t['priority'] == selectedPriority)
+        ? taskProvider.activeTasks
+        : taskProvider.activeTasks
+        .where((t) =>
+    t.priority.toLowerCase() == selectedPriority.toLowerCase())
         .toList();
+
+    final EventModel? upcomingEvent = eventProvider.nextJoinedEvent ??
+        (eventProvider.events.isNotEmpty ? eventProvider.events.first : null);
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -158,9 +216,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     children: [
                       Text('Good morning,', style: AppText.label),
                       Text(
-                        user == null || user.name.trim().isEmpty
-                          ? 'Student'
-                          : user.name.trim().split(' ').first,
+                        displayName,
                         style: AppText.title.copyWith(fontSize: 28),
                       ),
                     ],
@@ -254,15 +310,44 @@ class _HomeScreenState extends State<HomeScreen> {
                         ),
                         if (next != null && next.progress < 100)
                           GestureDetector(
-                            onTap: () => deadlineProvider.updateProgress(
-                              next.id,
-                              next.progress + 10,
-                            ),
-                            child: Text(
-                              '+10% progress',
-                              style: AppText.small.copyWith(
-                                color: AppColors.primary,
-                                fontWeight: FontWeight.w600,
+                            behavior: HitTestBehavior.opaque,
+                            onTap: () async {
+                              final targetId = next!.id;
+                              final newProgress = next.progress + 10;
+                              final ok =
+                              await deadlineProvider.updateProgress(
+                                targetId,
+                                newProgress,
+                              );
+                              if (!ok && context.mounted) {
+                                ScaffoldMessenger.of(context)
+                                    .showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                      deadlineProvider.errorMessage ??
+                                          'Progress güncellenemedi',
+                                    ),
+                                  ),
+                                );
+                              } else if (newProgress >= 100 && mounted) {
+                                setState(() {
+                                  if (_selectedDeadlineId == targetId) {
+                                    _selectedDeadlineId = null;
+                                  }
+                                });
+                              }
+                            },
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 4,
+                              ),
+                              child: Text(
+                                '+10% progress',
+                                style: AppText.small.copyWith(
+                                  color: AppColors.primary,
+                                  fontWeight: FontWeight.w600,
+                                ),
                               ),
                             ),
                           ),
@@ -272,7 +357,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
 
-              // Firestore Deadlines Listesi (Sola kaydırarak silme)
+              // Firestore Deadlines Listesi (Tıklayarak seçme + Sola kaydırarak silme)
               if (deadlineProvider.deadlines.isNotEmpty) ...[
                 const SizedBox(height: AppSpacing.lg),
                 Text('Upcoming Deadlines (Cloud)', style: AppText.section),
@@ -281,7 +366,12 @@ class _HomeScreenState extends State<HomeScreen> {
                       (d) => Dismissible(
                     key: Key('fs_${d.id}'),
                     direction: DismissDirection.endToStart,
-                    onDismissed: (_) => deadlineProvider.deleteDeadline(d.id),
+                    onDismissed: (_) {
+                      if (_selectedDeadlineId == d.id) {
+                        setState(() => _selectedDeadlineId = null);
+                      }
+                      deadlineProvider.deleteDeadline(d.id);
+                    },
                     background: Container(
                       margin: const EdgeInsets.only(bottom: AppSpacing.sm),
                       decoration: BoxDecoration(
@@ -300,9 +390,18 @@ class _HomeScreenState extends State<HomeScreen> {
                       margin: const EdgeInsets.only(bottom: AppSpacing.sm),
                       shape: appCardShape(),
                       child: ListTile(
-                        leading: const Icon(
-                          Icons.cloud_done_outlined,
-                          color: AppColors.primary,
+                        onTap: () {
+                          setState(() {
+                            _selectedDeadlineId = d.id;
+                          });
+                        },
+                        leading: Icon(
+                          d.progress >= 100
+                              ? Icons.check_circle
+                              : Icons.cloud_done_outlined,
+                          color: d.progress >= 100
+                              ? Colors.green
+                              : AppColors.primary,
                         ),
                         title: Text(d.title, style: AppText.cardTitle),
                         subtitle: Text(
@@ -321,7 +420,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
               const SizedBox(height: AppSpacing.lg),
 
-              // Today + SharedPreferences Öncelik Filtresi
+              // Canlı Today Tasks + SharedPreferences Öncelik Filtresi
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
@@ -353,95 +452,189 @@ class _HomeScreenState extends State<HomeScreen> {
                 ],
               ),
               const SizedBox(height: AppSpacing.md),
-              ...filteredTodayTasks.map(
-                    (task) => Dismissible(
-                  key: Key(task['id'] as String),
-                  direction: DismissDirection.endToStart,
-                  onDismissed: (direction) => _removeTask(task['id'] as String),
-                  background: Container(
-                    margin: const EdgeInsets.only(bottom: AppSpacing.sm),
-                    decoration: BoxDecoration(
-                      color: AppColors.red,
-                      borderRadius: BorderRadius.circular(AppSpacing.radius),
-                    ),
-                    alignment: Alignment.centerRight,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.page,
-                    ),
-                    child: const Icon(Icons.delete, color: Colors.white),
+
+              if (taskProvider.isLoading)
+                const Center(
+                  child: Padding(
+                    padding: EdgeInsets.all(AppSpacing.md),
+                    child: CircularProgressIndicator(),
                   ),
-                  child: Card(
-                    elevation: 0,
-                    color: AppColors.card,
-                    margin: const EdgeInsets.only(bottom: AppSpacing.sm),
-                    shape: appCardShape(),
-                    child: ListTile(
-                      leading: const Icon(
-                        Icons.circle_outlined,
-                        color: AppColors.textGrey,
-                      ),
-                      title: Text(
-                        task['title'] as String,
-                        style: AppText.cardTitle,
-                      ),
-                      subtitle: Text(
-                        '${task['course']} • ${task['priority']} priority',
+                )
+              else if (filteredTodayTasks.isEmpty)
+                Card(
+                  elevation: 0,
+                  color: AppColors.card,
+                  shape: appCardShape(),
+                  child: Padding(
+                    padding: const EdgeInsets.all(AppSpacing.md),
+                    child: Center(
+                      child: Text(
+                        selectedPriority == 'All'
+                            ? 'No active tasks. Add one from the Tasks tab!'
+                            : 'No $selectedPriority priority tasks.',
                         style: AppText.small,
                       ),
-                      trailing: Icon(
-                        Icons.circle,
-                        size: 12,
-                        color: task['color'] as Color,
+                    ),
+                  ),
+                )
+              else
+                ...filteredTodayTasks.map(
+                      (task) => Dismissible(
+                    key: Key('task_${task.id}'),
+                    direction: DismissDirection.endToStart,
+                    onDismissed: (_) {
+                      taskProvider.deleteTask(task);
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text('Deleted "${task.title}"'),
+                          action: SnackBarAction(
+                            label: 'Undo',
+                            onPressed: () => taskProvider.restoreTask(task),
+                          ),
+                        ),
+                      );
+                    },
+                    background: Container(
+                      margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+                      decoration: BoxDecoration(
+                        color: AppColors.red,
+                        borderRadius: BorderRadius.circular(AppSpacing.radius),
+                      ),
+                      alignment: Alignment.centerRight,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.page,
+                      ),
+                      child: const Icon(Icons.delete, color: Colors.white),
+                    ),
+                    child: Card(
+                      elevation: 0,
+                      color: AppColors.card,
+                      margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+                      shape: appCardShape(),
+                      child: ListTile(
+                        leading: IconButton(
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(),
+                          icon: const Icon(
+                            Icons.circle_outlined,
+                            color: AppColors.textGrey,
+                          ),
+                          onPressed: () => _toggleTaskCompleted(
+                            context,
+                            taskProvider,
+                            task,
+                          ),
+                        ),
+                        title: Text(
+                          task.title,
+                          style: AppText.cardTitle,
+                        ),
+                        subtitle: Text(
+                          '${task.courseCode} • ${task.priority} priority',
+                          style: AppText.small,
+                        ),
+                        trailing: Icon(
+                          Icons.circle,
+                          size: 12,
+                          color: _priorityColor(task.priority),
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
+
               const SizedBox(height: AppSpacing.lg),
+
+              // Canlı Upcoming Session Kartı (EventProvider)
               Text('Upcoming session', style: AppText.section),
               const SizedBox(height: AppSpacing.md),
-              Container(
-                padding: const EdgeInsets.all(AppSpacing.md),
-                decoration: BoxDecoration(
-                  color: AppColors.primaryLight,
-                  borderRadius: BorderRadius.circular(AppSpacing.radius),
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'CS310 Focus Session',
-                          style: AppText.cardTitle.copyWith(
-                            color: AppColors.primary,
-                          ),
-                        ),
-                        const SizedBox(height: AppSpacing.xs),
-                        Text(
-                          'Library F2 • 14:00 • 4/6 seats',
-                          style: AppText.small,
-                        ),
-                      ],
-                    ),
-                    ElevatedButton(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.primary,
-                        foregroundColor: Colors.white,
-                        elevation: 0,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(
-                            AppSpacing.radius,
-                          ),
+              if (eventProvider.isLoading)
+                const Center(
+                  child: Padding(
+                    padding: EdgeInsets.all(AppSpacing.md),
+                    child: CircularProgressIndicator(),
+                  ),
+                )
+              else if (upcomingEvent == null)
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  decoration: BoxDecoration(
+                    color: AppColors.primaryLight,
+                    borderRadius: BorderRadius.circular(AppSpacing.radius),
+                  ),
+                  child: Text(
+                    'No upcoming study sessions yet. Create one in Events!',
+                    style: AppText.small.copyWith(color: AppColors.primary),
+                  ),
+                )
+              else
+                Container(
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  decoration: BoxDecoration(
+                    color: AppColors.primaryLight,
+                    borderRadius: BorderRadius.circular(AppSpacing.radius),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '${upcomingEvent.courseCode} • ${upcomingEvent.title}',
+                              style: AppText.cardTitle.copyWith(
+                                color: AppColors.primary,
+                              ),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            const SizedBox(height: AppSpacing.xs),
+                            Text(
+                              _formatEventMeta(upcomingEvent),
+                              style: AppText.small,
+                            ),
+                          ],
                         ),
                       ),
-                      onPressed: () {},
-                      child: const Text('Going'),
-                    ),
-                  ],
+                      const SizedBox(width: AppSpacing.sm),
+                      ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: eventProvider.isJoined(upcomingEvent)
+                              ? Colors.white
+                              : AppColors.primary,
+                          foregroundColor: eventProvider.isJoined(upcomingEvent)
+                              ? AppColors.primary
+                              : Colors.white,
+                          elevation: 0,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(
+                              AppSpacing.radius,
+                            ),
+                          ),
+                        ),
+                        onPressed: eventProvider.isHost(upcomingEvent) ||
+                            (!eventProvider.isJoined(upcomingEvent) &&
+                                upcomingEvent.isFull)
+                            ? null
+                            : () => _handleEventAction(
+                          context,
+                          eventProvider,
+                          upcomingEvent,
+                        ),
+                        child: Text(
+                          eventProvider.isHost(upcomingEvent)
+                              ? 'Host'
+                              : eventProvider.isJoined(upcomingEvent)
+                              ? 'Joined'
+                              : upcomingEvent.isFull
+                              ? 'Full'
+                              : 'Join',
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
             ],
           ),
         ),

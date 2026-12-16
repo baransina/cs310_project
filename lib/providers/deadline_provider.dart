@@ -12,8 +12,13 @@ class DeadlineProvider extends ChangeNotifier {
   String? _errorMessage;
 
   List<DeadlineModel> get deadlines => _deadlines;
-  DeadlineModel? get nextDeadline =>
-      _deadlines.isNotEmpty ? _deadlines.first : null;
+
+  DeadlineModel? get nextDeadline {
+    if (_deadlines.isEmpty) return null;
+    final incomplete = _deadlines.where((d) => d.progress < 100);
+    return incomplete.isNotEmpty ? incomplete.first : _deadlines.first;
+  }
+
   bool get isLoading => _isLoading;
   String? get errorMessage => _errorMessage;
 
@@ -35,6 +40,7 @@ class DeadlineProvider extends ChangeNotifier {
         notifyListeners();
       },
       onError: (error) {
+        debugPrint('DEADLINE STREAM HATASI: $error');
         _isLoading = false;
         _errorMessage = 'Deadlines yüklenemedi: $error';
         notifyListeners();
@@ -57,6 +63,7 @@ class DeadlineProvider extends ChangeNotifier {
       );
       return true;
     } catch (e) {
+      debugPrint('DEADLINE EKLEME HATASI: $e');
       _errorMessage = 'Ekleme hatası: $e';
       notifyListeners();
       return false;
@@ -65,9 +72,12 @@ class DeadlineProvider extends ChangeNotifier {
 
   Future<bool> updateProgress(String id, int newProgress) async {
     try {
-      await _service.updateProgress(id, newProgress);
+      final clamped = newProgress.clamp(0, 100);
+      debugPrint('UPDATE PROGRESS ÇAĞRILDI -> id: "$id", yeni değer: $clamped');
+      await _service.updateProgress(id, clamped);
       return true;
     } catch (e) {
+      debugPrint('UPDATE PROGRESS HATASI: $e');
       _errorMessage = 'Güncelleme hatası: $e';
       notifyListeners();
       return false;
@@ -79,6 +89,7 @@ class DeadlineProvider extends ChangeNotifier {
       await _service.deleteDeadline(id);
       return true;
     } catch (e) {
+      debugPrint('DEADLINE SİLME HATASI: $e');
       _errorMessage = 'Silme hatası: $e';
       notifyListeners();
       return false;
