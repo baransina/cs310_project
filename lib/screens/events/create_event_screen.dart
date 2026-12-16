@@ -20,7 +20,7 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
 
   static const List<int> _durations = [30, 60, 90, 120, 180];
 
-  String _course = myCourses.first;
+  late String _course;
   String _location = campusLocations.first;
   late DateTime _date;
   late TimeOfDay _time;
@@ -30,9 +30,14 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
   String? _timeError;
   bool _saving = false;
 
+  late final List<String> _courses;
+
   @override
   void initState() {
     super.initState();
+    final profileCourses = context.read<EventProvider>().myCourses;
+    _courses = profileCourses.isNotEmpty ? profileCourses : myCourses;
+    _course = _courses.first;
     final next = DateTime.now().add(const Duration(hours: 1));
     _date = DateTime(next.year, next.month, next.day);
     _time = TimeOfDay(hour: next.hour, minute: 0);
@@ -130,7 +135,7 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
                 initialValue: _course,
                 decoration: appInputDecoration(),
                 items: [
-                  for (final c in myCourses)
+                  for (final c in _courses)
                     DropdownMenuItem(value: c, child: Text(c)),
                 ],
                 onChanged: (v) => setState(() => _course = v!),

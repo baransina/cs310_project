@@ -6,11 +6,13 @@ import 'package:provider/provider.dart';
 import 'firebase_options.dart';
 import 'providers/deadline_provider.dart';
 import 'providers/event_provider.dart';
+import 'providers/friend_provider.dart';
 import 'providers/settings_provider.dart';
 import 'providers/task_provider.dart';
 import 'screens/auth_gate.dart';
 import 'providers/auth_provider.dart';
 import 'services/event_service.dart';
+import 'services/friend_service.dart';
 import 'services/task_filter_service.dart';
 import 'services/task_service.dart';
 import 'theme.dart';
@@ -44,6 +46,12 @@ class MyApp extends StatelessWidget {
         ChangeNotifierProvider(
           create: (_) => EventProvider(
             service: EventService(),
+            authChanges: FirebaseAuth.instance.authStateChanges(),
+          ),
+        ),
+        ChangeNotifierProvider(
+          create: (_) => FriendProvider(
+            service: FriendService(),
             authChanges: FirebaseAuth.instance.authStateChanges(),
           ),
         ),

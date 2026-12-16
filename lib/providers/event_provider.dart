@@ -6,16 +6,22 @@ import 'package:flutter/foundation.dart';
 
 import '../models/event_model.dart';
 import '../services/event_service.dart';
+import '../services/user_service.dart';
 
 class EventProvider extends ChangeNotifier {
   EventProvider({
     required EventService service,
     required Stream<User?> authChanges,
-  }) : _service = service {
+    UserService? userService,
+  })  : _service = service,
+        _userService = userService ?? UserService() {
     _authSub = authChanges.listen(_onUserChanged);
   }
 
   final EventService _service;
+  final UserService _userService;
+  String? _profileName;
+  List<String> _profileCourses = [];
   StreamSubscription<User?>? _authSub;
   StreamSubscription<List<EventModel>>? _eventsSub;
 
@@ -35,12 +41,16 @@ class EventProvider extends ChangeNotifier {
   String get userName {
     final user = _user;
     if (user == null) return 'Student';
+    final profile = _profileName?.trim();
+    if (profile != null && profile.isNotEmpty) return profile;
     final display = user.displayName?.trim();
     if (display != null && display.isNotEmpty) return display;
     final email = user.email;
     if (email != null && email.contains('@')) return email.split('@').first;
     return 'Student';
   }
+
+  List<String> get myCourses => _profileCourses;
 
   List<EventModel> get events =>
       _events.where((e) => !e.hasEnded).toList(growable: false);
@@ -69,7 +79,24 @@ class EventProvider extends ChangeNotifier {
     }
     _authKnown = true;
     _user = user;
+    _profileName = null;
+    _profileCourses = [];
     _listenToEvents();
+    if (user != null) loadProfile();
+  }
+
+  Future<void> loadProfile() async {
+    final uid = _user?.uid;
+    if (uid == null) return;
+    try {
+      final profile = await _userService.getUser(uid);
+      if (uid != _user?.uid || profile == null) return;
+      _profileName = profile.name;
+      _profileCourses = profile.courses;
+      _notify();
+    } catch (e) {
+      debugPrint('Profile load error: $e');
+    }
   }
 
   void _listenToEvents() {
