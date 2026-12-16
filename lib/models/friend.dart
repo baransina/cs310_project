@@ -1,33 +1,49 @@
-enum FriendStatus { studying, online, offline }
+import 'package:cloud_firestore/cloud_firestore.dart';
+
+import 'user_model.dart';
 
 class Friend {
-  final String id;
+  final String uid;
   final String name;
   final String email;
-  final FriendStatus status;
-  final String statusText;
+  final String major;
   final List<String> courses;
-  final bool isPending;
 
   const Friend({
-    required this.id,
+    required this.uid,
     required this.name,
     required this.email,
-    required this.status,
-    required this.statusText,
-    required this.courses,
-    this.isPending = false,
+    this.major = '',
+    this.courses = const [],
   });
 
-  Friend asPending() => Friend(
-        id: id,
-        name: name,
-        email: email,
-        status: FriendStatus.offline,
-        statusText: 'Friend request sent',
-        courses: courses,
-        isPending: true,
+  String get displayName => name.trim().isNotEmpty ? name : email.split('@').first;
+
+  factory Friend.fromUser(UserModel user) => Friend(
+        uid: user.uid,
+        name: user.name,
+        email: user.email,
+        major: user.major,
+        courses: user.courses,
       );
+
+  factory Friend.fromFirestore(DocumentSnapshot<Map<String, dynamic>> doc) {
+    final data = doc.data() ?? <String, dynamic>{};
+    return Friend(
+      uid: doc.id,
+      name: data['name'] as String? ?? '',
+      email: data['email'] as String? ?? '',
+      major: data['major'] as String? ?? '',
+      courses: List<String>.from(data['courses'] as List? ?? const []),
+    );
+  }
+
+  Map<String, dynamic> toMap() => {
+        'name': name,
+        'email': email,
+        'major': major,
+        'courses': courses,
+      };
 }
 
 String initialsOf(String name) {
@@ -35,92 +51,3 @@ String initialsOf(String name) {
   final letters = parts.take(2).map((p) => p[0].toUpperCase()).join();
   return letters.isEmpty ? '?' : letters;
 }
-
-List<Friend> createDummyFriends() => const [
-      Friend(
-        id: 'u1',
-        name: 'Ece Y.',
-        email: 'ece.y@sabanciuniv.edu',
-        status: FriendStatus.studying,
-        statusText: 'Studying · CS310 at Library',
-        courses: ['CS310', 'CS303'],
-      ),
-      Friend(
-        id: 'u2',
-        name: 'Can K.',
-        email: 'can.k@sabanciuniv.edu',
-        status: FriendStatus.online,
-        statusText: 'Online',
-        courses: ['CS310', 'MATH204'],
-      ),
-      Friend(
-        id: 'u3',
-        name: 'Mina A.',
-        email: 'mina.a@sabanciuniv.edu',
-        status: FriendStatus.offline,
-        statusText: 'Last seen 2h ago',
-        courses: ['CS303'],
-      ),
-      Friend(
-        id: 'u4',
-        name: 'Deniz T.',
-        email: 'deniz.t@sabanciuniv.edu',
-        status: FriendStatus.studying,
-        statusText: 'Studying · CS303 at IC',
-        courses: ['CS303', 'SPS102'],
-      ),
-      Friend(
-        id: 'u5',
-        name: 'Arda S.',
-        email: 'arda.s@sabanciuniv.edu',
-        status: FriendStatus.studying,
-        statusText: 'Studying · MATH204 at FENS',
-        courses: ['MATH204'],
-      ),
-    ];
-
-List<Friend> createSuggestedClassmates() => const [
-      Friend(
-        id: 's1',
-        name: 'Burak E.',
-        email: 'burak.e@sabanciuniv.edu',
-        status: FriendStatus.online,
-        statusText: 'Online',
-        courses: ['CS310'],
-      ),
-      Friend(
-        id: 's2',
-        name: 'Ayşe K.',
-        email: 'ayse.k@sabanciuniv.edu',
-        status: FriendStatus.offline,
-        statusText: 'Last seen 1d ago',
-        courses: ['CS310', 'CS303'],
-      ),
-      Friend(
-        id: 's3',
-        name: 'Mert Ç.',
-        email: 'mert.c@sabanciuniv.edu',
-        status: FriendStatus.offline,
-        statusText: 'Last seen 5h ago',
-        courses: ['CS310'],
-      ),
-      Friend(
-        id: 's4',
-        name: 'Elif N.',
-        email: 'elif.n@sabanciuniv.edu',
-        status: FriendStatus.studying,
-        statusText: 'Studying · CS310 at Library',
-        courses: ['CS310', 'MATH204'],
-      ),
-      Friend(
-        id: 's5',
-        name: 'Onur T.',
-        email: 'onur.t@sabanciuniv.edu',
-        status: FriendStatus.online,
-        statusText: 'Online',
-        courses: ['SPS102'],
-      ),
-    ];
-
-int friendsStudyingNow(List<Friend> friends) =>
-    friends.where((f) => f.status == FriendStatus.studying).length;

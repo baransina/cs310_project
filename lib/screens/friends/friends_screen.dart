@@ -1,8 +1,14 @@
-import 'package:flutter/material.dart';
+import 'dart:async';
 
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../../models/event_model.dart';
 import '../../models/friend.dart';
-import '../../utils/event_helpers.dart' show myCourses;
+import '../../providers/event_provider.dart';
+import '../../providers/friend_provider.dart';
 import '../../theme.dart';
+import '../../utils/event_helpers.dart';
 import '../../widgets/common_widgets.dart';
 
 class FriendsScreen extends StatefulWidget {
@@ -13,15 +19,31 @@ class FriendsScreen extends StatefulWidget {
 }
 
 class _FriendsScreenState extends State<FriendsScreen> {
-  final List<Friend> friends = [...createDummyFriends()];
-  final List<Friend> suggestions = [...createSuggestedClassmates()];
   String query = '';
+  final Set<String> _hidden = {};
 
-  static const _statusOrder = {
-    FriendStatus.studying: 0,
-    FriendStatus.online: 1,
-    FriendStatus.offline: 2,
-  };
+  Timer? _clock;
+
+  @override
+  void initState() {
+    super.initState();
+    _clock = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (mounted) setState(() {});
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final provider = context.read<FriendProvider>();
+      if (provider.isSignedIn && provider.myCourses.isEmpty) {
+        provider.refreshSuggestions();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _clock?.cancel();
+    super.dispose();
+  }
 
   void _showMessage(String text) {
     ScaffoldMessenger.of(context)
@@ -29,48 +51,60 @@ class _FriendsScreenState extends State<FriendsScreen> {
       ..showSnackBar(SnackBar(content: Text(text)));
   }
 
-  List<Friend> get _visibleFriends {
+  List<Friend> _visibleFriends(List<Friend> friends) {
     final q = query.trim().toLowerCase();
-    final list = friends
+    return friends
+        .where((f) => !_hidden.contains(f.uid))
         .where((f) =>
             q.isEmpty ||
-            f.name.toLowerCase().contains(q) ||
+            f.displayName.toLowerCase().contains(q) ||
             f.email.toLowerCase().contains(q))
         .toList();
-    list.sort((a, b) {
-      if (a.isPending != b.isPending) return a.isPending ? 1 : -1;
-      return _statusOrder[a.status]!.compareTo(_statusOrder[b.status]!);
-    });
-    return list;
   }
 
-  void _follow(Friend s) {
-    setState(() {
-      suggestions.remove(s);
-      friends.add(s.asPending());
-    });
-    _showMessage('Friend request sent to ${s.name}');
+  Future<void> _follow(Friend f) async {
+    final error = await context.read<FriendProvider>().follow(f);
+    if (!mounted) return;
+    _showMessage(error ?? 'You are now following ${f.displayName}');
   }
 
-  String _nameFromEmail(String email) {
-    final local = email.split('@').first;
-    return local
-        .split(RegExp(r'[._]'))
-        .where((p) => p.isNotEmpty)
-        .map((p) => p[0].toUpperCase() + p.substring(1))
-        .join(' ');
+  Future<bool> _confirmUnfollow(Friend f) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Unfollow ${f.displayName}?'),
+        content: const Text('They will be removed from your friends list.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: FilledButton.styleFrom(backgroundColor: AppColors.red),
+            child: const Text('Unfollow'),
+          ),
+        ],
+      ),
+    );
+    return confirmed == true;
   }
 
-  String? _validateFriendInput(String? value) {
-    final v = (value ?? '').trim();
-    if (v.isEmpty) return 'Enter a name or university email';
-    if (v.contains('@') && !v.toLowerCase().endsWith('@sabanciuniv.edu')) {
-      return 'Only @sabanciuniv.edu emails';
+  Future<void> _unfollow(Friend f) async {
+    setState(() => _hidden.add(f.uid));
+    final error = await context.read<FriendProvider>().unfollow(f);
+    if (!mounted) return;
+    if (error != null) setState(() => _hidden.remove(f.uid));
+    _showMessage(error ?? '${f.displayName} removed');
+  }
+
+  String? _validateEmail(String? value) {
+    final v = (value ?? '').trim().toLowerCase();
+    if (v.isEmpty) return 'Enter a university email';
+    final parts = v.split('@');
+    if (parts.length != 2 || parts[0].isEmpty || parts[1] != 'sabanciuniv.edu') {
+      return 'Use an @sabanciuniv.edu email';
     }
-    final exists = friends.any((f) =>
-        f.email.toLowerCase() == v.toLowerCase() ||
-        f.name.toLowerCase() == v.toLowerCase());
-    if (exists) return 'Already in your friends list';
     return null;
   }
 
@@ -78,7 +112,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
     final controller = TextEditingController();
     final formKey = GlobalKey<FormState>();
 
-    final input = await showDialog<String>(
+    final email = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Add friend'),
@@ -87,11 +121,12 @@ class _FriendsScreenState extends State<FriendsScreen> {
           child: TextFormField(
             controller: controller,
             autofocus: true,
+            keyboardType: TextInputType.emailAddress,
             decoration: const InputDecoration(
-              labelText: 'Name or university email',
+              labelText: 'University email',
               hintText: 'name.surname@sabanciuniv.edu',
             ),
-            validator: _validateFriendInput,
+            validator: _validateEmail,
           ),
         ),
         actions: [
@@ -102,38 +137,29 @@ class _FriendsScreenState extends State<FriendsScreen> {
           FilledButton(
             onPressed: () {
               if (formKey.currentState!.validate()) {
-                Navigator.pop(ctx, controller.text.trim());
+                Navigator.pop(ctx, controller.text.trim().toLowerCase());
               }
             },
-            child: const Text('Send request'),
+            child: const Text('Add'),
           ),
         ],
       ),
     );
 
-    if (input == null) return;
-    final isEmail = input.contains('@');
-    final friend = Friend(
-      id: 'f${DateTime.now().millisecondsSinceEpoch}',
-      name: isEmail ? _nameFromEmail(input) : input,
-      email: isEmail ? input.toLowerCase() : '',
-      status: FriendStatus.offline,
-      statusText: 'Friend request sent',
-      courses: const [],
-      isPending: true,
-    );
-    setState(() => friends.add(friend));
-    _showMessage('Friend request sent to ${friend.name}');
+    if (email == null || !mounted) return;
+    _showMessage('Looking for $email…');
+    final error = await context.read<FriendProvider>().addByEmail(email);
+    if (!mounted) return;
+    _showMessage(error ?? 'Friend added');
   }
 
   void _openSuggestions(String course) {
     showModalBottomSheet(
       context: context,
       showDragHandle: true,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSheetState) {
-          final list =
-              suggestions.where((s) => s.courses.contains(course)).toList();
+      builder: (ctx) => Consumer<FriendProvider>(
+        builder: (ctx, provider, _) {
+          final list = provider.suggestionsFor(course);
           return SafeArea(
             child: ListView(
               shrinkWrap: true,
@@ -148,14 +174,14 @@ class _FriendsScreenState extends State<FriendsScreen> {
                 for (final s in list)
                   ListTile(
                     contentPadding: EdgeInsets.zero,
-                    leading: PersonAvatar(name: s.name),
-                    title: Text(s.name, style: AppText.cardTitle),
-                    subtitle: Text(s.courses.join(' · '), style: AppText.small),
+                    leading: PersonAvatar(name: s.displayName),
+                    title: Text(s.displayName, style: AppText.cardTitle),
+                    subtitle: Text(
+                      s.major.isNotEmpty ? s.major : s.courses.join(' · '),
+                      style: AppText.small,
+                    ),
                     trailing: FilledButton.tonal(
-                      onPressed: () {
-                        _follow(s);
-                        setSheetState(() {});
-                      },
+                      onPressed: () => _follow(s),
                       child: const Text('Follow'),
                     ),
                   ),
@@ -167,13 +193,98 @@ class _FriendsScreenState extends State<FriendsScreen> {
     );
   }
 
+  Widget _friendList(FriendProvider provider, List<EventModel> events) {
+    if (provider.isLoading) {
+      return const Padding(
+        padding: EdgeInsets.all(AppSpacing.lg),
+        child: Center(child: CircularProgressIndicator()),
+      );
+    }
+    if (provider.error != null) {
+      return Padding(
+        padding: const EdgeInsets.all(AppSpacing.lg),
+        child: Column(
+          children: [
+            Text(provider.error!,
+                textAlign: TextAlign.center, style: AppText.small),
+            TextButton(onPressed: provider.retry, child: const Text('Try again')),
+          ],
+        ),
+      );
+    }
+    if (provider.friends.where((f) => !_hidden.contains(f.uid)).isEmpty) {
+      return const Padding(
+        padding: EdgeInsets.all(AppSpacing.lg),
+        child: Text(
+          'No friends yet. Add a classmate by email or follow someone from your courses.',
+          textAlign: TextAlign.center,
+          style: AppText.small,
+        ),
+      );
+    }
+
+    final visible = _visibleFriends(provider.friends);
+    if (visible.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.all(AppSpacing.lg),
+        child: Text('No friends match "$query"',
+            textAlign: TextAlign.center, style: AppText.small),
+      );
+    }
+
+    final current = <String, EventModel?>{
+      for (final f in visible) f.uid: provider.currentSessionOf(f.uid, events),
+    };
+    visible.sort((a, b) {
+      final aNow = current[a.uid] != null ? 0 : 1;
+      final bNow = current[b.uid] != null ? 0 : 1;
+      return aNow.compareTo(bNow);
+    });
+
+    return Column(
+      children: [
+        for (final f in visible)
+          Dismissible(
+            key: ValueKey(f.uid),
+            direction: DismissDirection.endToStart,
+            confirmDismiss: (_) => _confirmUnfollow(f),
+            onDismissed: (_) => _unfollow(f),
+            background: Container(
+              alignment: Alignment.centerRight,
+              padding: const EdgeInsets.only(right: AppSpacing.lg),
+              margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+              decoration: BoxDecoration(
+                color: AppColors.red,
+                borderRadius: BorderRadius.circular(AppSpacing.radius),
+              ),
+              child: const Icon(Icons.person_remove, color: Colors.white),
+            ),
+            child: FriendTile(
+              friend: f,
+              currentSession: current[f.uid],
+              nextSession: provider.nextSessionOf(f.uid, events),
+            ),
+          ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final visible = _visibleFriends;
-    final courseCounts = {
-      for (final c in myCourses)
-        c: suggestions.where((s) => s.courses.contains(c)).length,
-    }..removeWhere((_, count) => count == 0);
+    final provider = context.watch<FriendProvider>();
+    _hidden.removeWhere((uid) => !provider.isFollowing(uid));
+    final events = context.watch<EventProvider>().events;
+    final studyingNow = provider.friendsStudyingNow(events);
+    final courseCounts = provider.suggestionCounts;
+
+    if (!provider.isSignedIn) {
+      return const Scaffold(
+        backgroundColor: AppColors.background,
+        body: Center(
+          child: Text('Sign in to see your friends', style: AppText.small),
+        ),
+      );
+    }
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -184,55 +295,74 @@ class _FriendsScreenState extends State<FriendsScreen> {
       body: Column(
         children: [
           Expanded(
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.page, AppSpacing.sm, AppSpacing.page, AppSpacing.md),
-              children: [
-                TextField(
-                  onChanged: (v) => setState(() => query = v),
-                  decoration: appInputDecoration(
-                    hint: 'Search classmates',
-                    prefixIcon: const Icon(Icons.search),
+            child: RefreshIndicator(
+              onRefresh: provider.refreshSuggestions,
+              child: ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.fromLTRB(AppSpacing.page,
+                    AppSpacing.sm, AppSpacing.page, AppSpacing.md),
+                children: [
+                  TextField(
+                    onChanged: (v) => setState(() => query = v),
+                    decoration: appInputDecoration(
+                      hint: 'Search friends',
+                      prefixIcon: const Icon(Icons.search),
+                    ),
                   ),
-                ),
-                const SizedBox(height: AppSpacing.md),
-
-                if (visible.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.all(AppSpacing.lg),
-                    child: Text('No friends match "$query"',
-                        textAlign: TextAlign.center, style: AppText.small),
-                  ),
-                for (final f in visible) FriendTile(friend: f),
-
-                if (courseCounts.isNotEmpty) ...[
                   const SizedBox(height: AppSpacing.md),
-                  const Text('Same courses', style: AppText.section),
-                  const SizedBox(height: AppSpacing.sm),
-                  for (final entry in courseCounts.entries)
-                    Card(
-                      elevation: 0,
-                      color: AppColors.card,
-                      margin: const EdgeInsets.only(bottom: AppSpacing.sm),
-                      shape: appCardShape(),
-                      child: ListTile(
-                        onTap: () => _openSuggestions(entry.key),
-                        leading: const Icon(Icons.group_add_outlined,
-                            color: AppColors.primary),
-                        title: Text(
-                          '${entry.key} · ${entry.value} '
-                          '${entry.value == 1 ? 'classmate' : 'classmates'} '
-                          "you don't follow yet",
-                          style: AppText.body,
-                        ),
-                        trailing: const Icon(Icons.chevron_right),
+                  if (studyingNow > 0)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.circle,
+                              size: 10, color: AppColors.green),
+                          const SizedBox(width: AppSpacing.sm),
+                          Text(
+                            '$studyingNow ${studyingNow == 1 ? 'friend' : 'friends'} studying now',
+                            style: AppText.label,
+                          ),
+                        ],
                       ),
                     ),
+                  _friendList(provider, events),
+                  if (courseCounts.isNotEmpty) ...[
+                    const SizedBox(height: AppSpacing.md),
+                    const Text('Same courses', style: AppText.section),
+                    const SizedBox(height: AppSpacing.sm),
+                    for (final entry in courseCounts.entries)
+                      Card(
+                        elevation: 0,
+                        color: AppColors.card,
+                        margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+                        shape: appCardShape(),
+                        child: ListTile(
+                          onTap: () => _openSuggestions(entry.key),
+                          leading: const Icon(Icons.group_add_outlined,
+                              color: AppColors.primary),
+                          title: Text(
+                            '${entry.key} · ${entry.value} '
+                            '${entry.value == 1 ? 'classmate' : 'classmates'} '
+                            "you don't follow yet",
+                            style: AppText.body,
+                          ),
+                          trailing: const Icon(Icons.chevron_right),
+                        ),
+                      ),
+                  ] else if (provider.classmatesLoading) ...[
+                    const SizedBox(height: AppSpacing.md),
+                    const Center(
+                      child: SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                    ),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
-
           SafeArea(
             top: false,
             child: Padding(
@@ -262,34 +392,47 @@ class _FriendsScreenState extends State<FriendsScreen> {
 }
 
 class FriendTile extends StatelessWidget {
-  const FriendTile({super.key, required this.friend});
-  final Friend friend;
+  const FriendTile({
+    super.key,
+    required this.friend,
+    this.currentSession,
+    this.nextSession,
+  });
 
-  (String, Color) get _tag {
-    if (friend.isPending) return ('Pending', AppColors.orange);
-    switch (friend.status) {
-      case FriendStatus.studying:
-        return ('Studying', AppColors.green);
-      case FriendStatus.online:
-        return ('Online', AppColors.primary);
-      case FriendStatus.offline:
-        return ('Offline', AppColors.textGrey);
-    }
-  }
+  final Friend friend;
+  final EventModel? currentSession;
+  final EventModel? nextSession;
 
   @override
   Widget build(BuildContext context) {
-    final (text, color) = _tag;
+    final now = currentSession;
+    final next = nextSession;
+
+    String subtitle;
+    Widget? tag;
+    if (now != null) {
+      subtitle = 'Studying · ${now.courseCode} at ${now.location}';
+      tag = const StatusTag(text: 'Studying', color: AppColors.green);
+    } else if (next != null) {
+      subtitle =
+          'Next: ${next.courseCode} · ${formatDay(next.dateTime)} ${formatTime(next.dateTime)}';
+      tag = const StatusTag(text: 'Going', color: AppColors.primary);
+    } else if (friend.major.isNotEmpty) {
+      subtitle = friend.major;
+    } else {
+      subtitle = friend.courses.isEmpty ? friend.email : friend.courses.join(' · ');
+    }
+
     return Card(
       elevation: 0,
       color: AppColors.card,
       margin: const EdgeInsets.only(bottom: AppSpacing.sm),
       shape: appCardShape(),
       child: ListTile(
-        leading: PersonAvatar(name: friend.name),
-        title: Text(friend.name, style: AppText.cardTitle),
-        subtitle: Text(friend.statusText, style: AppText.small),
-        trailing: StatusTag(text: text, color: color),
+        leading: PersonAvatar(name: friend.displayName),
+        title: Text(friend.displayName, style: AppText.cardTitle),
+        subtitle: Text(subtitle, style: AppText.small),
+        trailing: tag,
       ),
     );
   }

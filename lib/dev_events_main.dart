@@ -5,9 +5,11 @@ import 'package:provider/provider.dart';
 
 import 'firebase_options.dart';
 import 'providers/event_provider.dart';
+import 'providers/friend_provider.dart';
 import 'screens/events/event_list_screen.dart';
 import 'screens/friends/friends_screen.dart';
 import 'services/event_service.dart';
+import 'services/friend_service.dart';
 import 'theme.dart';
 
 Future<void> main() async {
@@ -16,11 +18,21 @@ Future<void> main() async {
   await _signInForTesting();
 
   runApp(
-    ChangeNotifierProvider(
-      create: (_) => EventProvider(
-        service: EventService(),
-        authChanges: FirebaseAuth.instance.authStateChanges(),
-      ),
+    MultiProvider(
+      providers: [
+        ChangeNotifierProvider(
+          create: (_) => EventProvider(
+            service: EventService(),
+            authChanges: FirebaseAuth.instance.authStateChanges(),
+          ),
+        ),
+        ChangeNotifierProvider(
+          create: (_) => FriendProvider(
+            service: FriendService(),
+            authChanges: FirebaseAuth.instance.authStateChanges(),
+          ),
+        ),
+      ],
       child: const DevEventsApp(),
     ),
   );

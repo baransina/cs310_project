@@ -44,6 +44,9 @@ class _EventListScreenState extends State<EventListScreen> {
   }
 
   Future<void> _hostSession() async {
+    final provider = context.read<EventProvider>();
+    if (provider.myCourses.isEmpty) await provider.loadProfile();
+    if (!mounted) return;
     final created = await Navigator.push<bool>(
       context,
       MaterialPageRoute(builder: (_) => const CreateEventScreen()),
