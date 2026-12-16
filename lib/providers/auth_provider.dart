@@ -16,7 +16,23 @@ class AppAuthProvider extends ChangeNotifier {
 	UserModel? get user => _user;
 	bool get isLoading => _isLoading;
 	String? get errorMessage => _errorMessage;
-	bool get needsProfile => _user == null || _user!.name.trim().isEmpty || _user!.major.trim().isEmpty;
+	bool get needsProfile {
+		final user = _user;
+
+		if (user == null) {
+			return true;
+		}
+
+		if (user.name.trim().isEmpty) {
+			return true;
+		}
+
+		if (user.major.trim().isEmpty) {
+			return true;
+		}
+
+		return false;
+	}
 
 	Stream<User?> authStateChanges() {
 		return _authService.authStateChanges();
@@ -55,7 +71,7 @@ class AppAuthProvider extends ChangeNotifier {
 
 		return profile;
 	}
-		Future<bool> signUp(String email, String password) async {
+	Future<bool> signUp(String email, String password) async {
 		if (_isLoading) return false;
 
 		_isLoading = true;
@@ -120,7 +136,7 @@ class AppAuthProvider extends ChangeNotifier {
 		}
 	}
 
-	Future<bool> updateProfile(String name, String major) async {
+	Future<bool> updateProfile(String name, String major,List<String> courses,String nagLevel,) async {
 		if (_isLoading) return false;
 
 		final currentUser = _user;
@@ -136,19 +152,15 @@ class AppAuthProvider extends ChangeNotifier {
 		notifyListeners();
 
 		try {
-			await _userService.updateProfile(
-				currentUser.uid,
-				name.trim(),
-				major.trim(),
-			);
+			await _userService.updateProfile(currentUser.uid, name.trim(), major.trim(), courses, nagLevel,);
 
 			_user = UserModel(
 				uid: currentUser.uid,
 				email: currentUser.email,
 				name: name.trim(),
 				major: major.trim(),
-				courses: currentUser.courses,
-				nagLevel: currentUser.nagLevel,
+				courses: List<String>.from(courses),
+				nagLevel: nagLevel,
 			);
 
 			return true;

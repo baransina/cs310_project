@@ -33,10 +33,14 @@ class UserService {
 		String uid,
 		String name,
 		String major,
+		List<String> courses,
+		String nagLevel,
 	) async {
 		await _firestore.collection('users').doc(uid).update({
 			'name': name,
 			'major': major,
+			'courses': courses,
+			'nagLevel': nagLevel,
 		});
 	}
 }
