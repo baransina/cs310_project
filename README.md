@@ -2,7 +2,7 @@
 
 Student Task & Study Event Manager  
 CS310 Mobile Application Development — Group 10  
-Project Step 2.2 — Flutter UI Implementation
+Project Step 3 — Data Integration and Core Functionality
 
 ## Team
 
@@ -15,23 +15,63 @@ Project Step 2.2 — Flutter UI Implementation
 
 ## Overview
 
-CampusConnect helps university students track academic tasks and discover
-campus study sessions.
+CampusConnect helps university students track academic tasks and deadlines,
+host and join campus study sessions, and follow classmates.
 
-This submission implements the Flutter interface with placeholder data.
-Authentication screens demonstrate input validation and navigation.
-Firebase Authentication and Cloud Firestore integration are planned for Step 3.
-Current application data is held in memory.
+From Step 3 on, all app data is stored in **Firebase** (Authentication and
+Cloud Firestore) and shared across screens with **Provider**.
 
-## Screens
+## Features
 
-- Login and sign-up
-- Profile setup and notification level selection
-- Home dashboard
-- Task list with course filtering and task removal
-- Study event list, creation and details
-- Friends
-- Profile display and name/major editing
+- **Authentication:** sign up, log in and log out with email and password
+  (Firebase Authentication). The session is kept after the app is restarted.
+- **Profile:** name, major, enrolled courses and notification level, stored in
+  Firestore and editable from the Profile screen.
+- **Tasks:** create, edit, complete and delete personal tasks.
+- **Deadlines (Home):** add deadlines, update progress and delete them. The
+  selected "Today" filter is saved with Shared Preferences.
+- **Study events:** host a session, join or leave it and cancel it as the host.
+  The list updates in real time for every user.
+- **Friends:** follow classmates by email or from shared courses and see which
+  friends are studying right now.
+
+## Data and Architecture
+
+```
+lib/
+  models/      typed model classes with fromFirestore / toMap
+  services/    all Firebase access (widgets never call Firebase directly)
+  providers/   ChangeNotifier classes registered in MultiProvider (main.dart)
+  screens/     UI, reads state only through providers
+```
+
+Firestore structure:
+
+| Path | Content | Access |
+| --- | --- | --- |
+| `users/{uid}` | profile: name, email, major, courses, nagLevel | readable by signed-in users, writable by the owner |
+| `users/{uid}/tasks/{taskId}` | the user's tasks | owner only |
+| `users/{uid}/deadlines/{deadlineId}` | the user's deadlines and progress | owner only |
+| `users/{uid}/following/{friendUid}` | classmates the user follows | owner only |
+| `events/{eventId}` | shared study sessions with `hostId` and `attendeeIds` | readable by signed-in users; only the host can delete, other users can only add or remove themselves |
+
+Security rules are in `firestore.rules`.
+
+## Setup
+
+The Firebase configuration needed to run the app is included in the
+repository (`lib/firebase_options.dart`,
+`android/app/google-services.json`, `ios/Runner/GoogleService-Info.plist`),
+so no extra Firebase setup is needed to run it.
+
+If you use your own Firebase project instead:
+
+1. Enable **Email/Password** in Firebase Authentication.
+2. Create a Cloud Firestore database.
+3. Publish the rules in `firestore.rules`.
+4. Run `flutterfire configure` to generate your own configuration files.
+
+A test account is provided in the Step 3 PDF submission.
 
 ## Run Instructions
 
@@ -64,23 +104,16 @@ If multiple devices are available, select the desired device or run:
 flutter run -d DEVICE_ID
 ```
 
-Replace DEVICE_ID with the identifier shown by flutter devices.
-The default entry point is lib/main.dart.
+Replace DEVICE_ID with the identifier shown by `flutter devices`.
+The default entry point is `lib/main.dart`.
+
+An internet connection is required (Firebase and network images).
 
 ## Images and Fonts
 
 - Local profile image: assets/images/profile_avatar.png
 - Network avatar: loaded by the Home screen
 - Custom font: Inter Regular and Bold
-
-An internet connection is required for network images.
-
-## Current Limitations
-
-- Authentication and persistent storage will be integrated in Step 3.
-- Notification level selection currently stores a preference.
-- Task creation and task-detail navigation are pending in this snapshot.
-- The Home dashboard uses sample task and session data.
 
 ## Flutter Version
 

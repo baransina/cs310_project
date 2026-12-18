@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import '../models/deadline_model.dart';
 import '../services/deadline_service.dart';
@@ -6,6 +7,9 @@ import '../services/deadline_service.dart';
 class DeadlineProvider extends ChangeNotifier {
   final DeadlineService _service = DeadlineService();
   StreamSubscription<List<DeadlineModel>>? _subscription;
+  StreamSubscription<User?>? _authSubscription;
+  String? _uid;
+  bool _authKnown = false;
 
   List<DeadlineModel> _deadlines = [];
   bool _isLoading = true;
@@ -23,16 +27,35 @@ class DeadlineProvider extends ChangeNotifier {
   String? get errorMessage => _errorMessage;
 
   DeadlineProvider() {
+    // Giriş yapan kullanıcı değişince o kullanıcının deadline'larını dinle
+    _authSubscription =
+        FirebaseAuth.instance.authStateChanges().listen(_onUserChanged);
+  }
+
+  void _onUserChanged(User? user) {
+    if (_authKnown && user?.uid == _uid) return;
+    _authKnown = true;
+    _uid = user?.uid;
     listenToDeadlines();
   }
 
   void listenToDeadlines() {
-    _isLoading = true;
+    _subscription?.cancel();
+    _subscription = null;
+    _deadlines = [];
     _errorMessage = null;
+
+    final uid = _uid;
+    if (uid == null) {
+      _isLoading = false;
+      notifyListeners();
+      return;
+    }
+
+    _isLoading = true;
     notifyListeners();
 
-    _subscription?.cancel();
-    _subscription = _service.streamDeadlines().listen(
+    _subscription = _service.streamDeadlines(uid).listen(
           (data) {
         _deadlines = data;
         _isLoading = false;
@@ -54,8 +77,11 @@ class DeadlineProvider extends ChangeNotifier {
     required DateTime dueDate,
     int progress = 0,
   }) async {
+    final uid = _uid;
+    if (uid == null) return false;
     try {
       await _service.addDeadline(
+        uid: uid,
         title: title,
         courseCode: courseCode,
         dueDate: dueDate,
@@ -71,10 +97,12 @@ class DeadlineProvider extends ChangeNotifier {
   }
 
   Future<bool> updateProgress(String id, int newProgress) async {
+    final uid = _uid;
+    if (uid == null) return false;
     try {
       final clamped = newProgress.clamp(0, 100);
       debugPrint('UPDATE PROGRESS ÇAĞRILDI -> id: "$id", yeni değer: $clamped');
-      await _service.updateProgress(id, clamped);
+      await _service.updateProgress(uid, id, clamped);
       return true;
     } catch (e) {
       debugPrint('UPDATE PROGRESS HATASI: $e');
@@ -85,8 +113,10 @@ class DeadlineProvider extends ChangeNotifier {
   }
 
   Future<bool> deleteDeadline(String id) async {
+    final uid = _uid;
+    if (uid == null) return false;
     try {
-      await _service.deleteDeadline(id);
+      await _service.deleteDeadline(uid, id);
       return true;
     } catch (e) {
       debugPrint('DEADLINE SİLME HATASI: $e');
@@ -98,6 +128,7 @@ class DeadlineProvider extends ChangeNotifier {
 
   @override
   void dispose() {
+    _authSubscription?.cancel();
     _subscription?.cancel();
     super.dispose();
   }
